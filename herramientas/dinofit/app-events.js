@@ -78,12 +78,13 @@ function updateFoodMealPreview(){
   if(choice)choice.value=meal;
  }
 }
-function openFoodModal(recipeId,entryId=null){
+function openFoodModal(recipeId,entryId=null,pantryFoodId=null){
  const recipe=RECIPES.find(x=>x.id===recipeId);
  const existing=entryId?(state.logs||[]).find(x=>x.id===entryId):null;
- if(!existing&&!recipe)throw Error('Alimento no encontrado.');
- const items=existing?existing.parts.map(x=>[x.foodId,x.qty]):recipe.parts;
- const title=existing?existing.title:recipe.name;
+ const choice=pantryFoodId?pantry2QuickProduct(pantryFoodId):recipe;
+ if(!existing&&!choice)throw Error(pantryFoodId?'No quedan existencias suficientes.':'Alimento no encontrado.');
+ const items=existing?existing.parts.map(x=>[x.foodId,x.qty]):choice.parts;
+ const title=existing?existing.title:choice.name;
  const moment=existing?.meal||inferFoodMeal(existing?.date||selectedDate,items.map(([foodId,qty])=>({foodId,qty})),recipe,entryId);
  openModalType='food';formEntryId=entryId;
  const lines=items.map(([id,qty],i)=>{
@@ -95,7 +96,7 @@ function openFoodModal(recipeId,entryId=null){
   '<div class="food-auto-block"><div class="food-auto-preview">Momento asignado automáticamente: <strong id="foodSuggestedMeal">'+htmlSafe(moment)+'</strong></div>'+
   '<details class="food-meal-adjust"><summary>Cambiar momento (opcional)</summary><label>Momento del día'+foodMealSelect(moment)+'</label></details></div>';
  renderModal(existing?'Editar comida':title,
-  '<form id="foodForm" data-recipe-id="'+htmlSafe(recipe?.id||'')+'" data-edit-id="'+htmlSafe(existing?.id||'')+'">'+
+  '<form id="foodForm" data-recipe-id="'+htmlSafe(recipe?.id||'')+'" data-pantry-food-id="'+htmlSafe(pantryFoodId||'')+'" data-edit-id="'+htmlSafe(existing?.id||'')+'">'+
   '<div class="input-grid food-modal-header">'+
   momentField+
   '<label>Fecha<input type="date" name="date" required value="'+htmlSafe(existing?.date||selectedDate)+'"></label>'+
@@ -178,15 +179,15 @@ function saveFoodForm(form){
  const parts=readFoodParts(form),values=new FormData(form);
  const recipe=RECIPES.find(x=>x.id===form.dataset.recipeId);
  const previous=formEntryId?state.logs.find(x=>x.id===formEntryId):null;
- if(!previous&&recipe&&typeof pantry2HasStock==='function'&&!pantry2HasStock(parts))throw Error('No hay existencias suficientes para estas cantidades.');
+ const pantryFood=food(form.dataset.pantryFoodId);
+ if(!previous&&(recipe||pantryFood)&&typeof pantry2HasStock==='function'&&!pantry2HasStock(parts))throw Error('No hay existencias suficientes para estas cantidades.');
  const inferred=inferFoodMeal(date,parts,recipe,previous?.id);
  const meal=previous?String(values.get('meal')||previous.meal||'Otro'):
   form.dataset.mealOverride==='true'?String(values.get('meal')||inferred):inferred;
- saveFoodEntry({date,parts,recipe,previous,meal,note:values.get('note')});
+ saveFoodEntry({date,parts,recipe,previous,meal,note:values.get('note'),title:pantryFood?.name});
 }
-function saveFoodEntry({date,parts,recipe,previous,meal,note}){
- const title=previous?.title||recipe?.name||'Comida';
- const next={...(previous||{}),id:previous?.id||uid(),date,meal,title,note:String(note||'').trim().slice(0,500),parts};
+function saveFoodEntry({date,parts,recipe,previous,meal,note,title}){
+ const next={...(previous||{}),id:previous?.id||uid(),date,meal,title:previous?.title||recipe?.name||title||'Comida',note:String(note||'').trim().slice(0,500),parts};
  if(!['Desayuno','Comida','Merienda','Cena','Otro'].includes(next.meal))throw Error('Momento no válido.');
  state.logs=state.logs.filter(x=>x.id!==next.id).concat(next);
  selectCalendarDay(date,false);closeModal();changed('Comida guardada.');
@@ -290,6 +291,7 @@ async function actionHandler(event){
     if($('#foodForm'))$('#foodForm').dataset.recipeId=button.dataset.recipe;
     break;
    }
+   case 'add-pantry-food':openFoodModal(null,null,button.dataset.id);break;
    case 'cacaolat-less':adjustCacaolatGlass(-CACAOLAT_STEP);break;
    case 'cacaolat-more':adjustCacaolatGlass(CACAOLAT_STEP);break;
    case 'cacaolat-drink':drinkCacaolatGlass();break;
