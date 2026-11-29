@@ -324,11 +324,29 @@ function pantry2QuickGroups(date){
  const tuppers=entries.map(({t,count})=>({tupperId:t.id,name:t.title||'Tupper',
   parts:t.ingredients.map(x=>[x.foodId,x.qty]),available:count,variant:names.get(nameKey(t))>1?pantry2TupperPortion(t):''}));
  const stocked=ids=>RECIPES.filter(r=>ids.includes(r.id)&&pantry2HasStock(r.parts));
- return [
+ const result=[
   {id:'tuppers',title:'Tuppers preparados',emoji:'🍲',choices:tuppers},
+  {id:'fruit',title:'Fruta',emoji:'🍌',choices:[]},
   {id:'treats',title:'Postres y lácteos',emoji:'🍮',choices:stocked(['cheese','flan','yopro','yopro-fresa','yopro-stracciatella','activia'])},
   {id:'drinks',title:'Bebidas',emoji:'🥤',choices:stocked(['coffee','cola','cacaolat'])}
  ];
+ const represented=new Set(result.flatMap(g=>g.choices
+  .filter(choice=>!choice.tupperId&&choice.parts.length===1).map(choice=>choice.parts[0][0])));
+ for(const f of state.foods||[]){
+  const category=f.category==='fruit'?'fruit':pantryGroup(f);
+  const group=result.find(g=>g.id===(category==='dairy'?'treats':category));
+  if(!group||!['fruit','dairy','drinks'].includes(category)||f.id==='coffee'||represented.has(f.id))continue;
+  const choice=pantry2QuickProduct(f.id);
+  if(choice){group.choices.push(choice);represented.add(f.id);}
+ }
+ return result;
+}
+function pantry2QuickProduct(id){
+ const f=food(id),stock=pantry2Stock(id);
+ if(!f||!stock.known||stock.qty<0.01)return null;
+ const portion=f.unit==='ud'?1:f.unit==='g'&&stock.pieces>=1?stock.qty/stock.pieces:100;
+ const qty=pantry2Round(Math.min(stock.qty,Math.max(portion,0.01)));
+ return {foodId:id,name:f.name,parts:[[id,qty]],stockLabel:pantry2SummaryQty(id,stock)};
 }
 function pantry2Ingredients(recipeId,custom=null){
  const r=RECIPES.find(x=>x.id===recipeId);

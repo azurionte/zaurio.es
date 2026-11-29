@@ -148,6 +148,28 @@ async function checkDiary(){
  assert.equal(hasRecipe('activia'),true);
  assert.match(view,/<span class="quick-kcal">≈ 56 kcal<\/span>/,'stocked Activia shows kcal for one yogurt');
  for(const id of ['cheese','flan','yopro','cola','coffee','mixed-chicken'])assert.equal(hasRecipe(id),false,id+' not stocked');
+ const original=run('structuredClone(state)');
+ ctx.bananaStart=original;
+ run(`state.foods.push({id:'mercadona-3819',name:'Plátano de Canarias IGP',unit:'g',factor:1,kcal:96,category:'fruit'});
+  DinoPantry.recount('mercadona-3819',0,0);
+  syncDinoCompraInventory({id:'test-receipt',purchased:true,inventoryReceived:true,
+   items:[{id:'banana-line',qty:3,inventory:{foodId:'mercadona-3819',qty:604/3,pieces:1}}]});
+  render();`);
+ assert.match(content(),/data-action="add-pantry-food" data-id="mercadona-3819"/);
+ assert.match(content(),/Plátano de Canarias IGP<\/strong><small class="quick-availability">3 piezas · 604 g/);
+ assert.equal(run("DinoPantry.stock('mercadona-3819').qty"),604,'rendering preserves received stock');
+ assert.doesNotMatch(content(),/data-action="add-pantry-food" data-id="activia-cereales"/,'existing recipe does not duplicate the product');
+ await click({action:'add-pantry-food',id:'mercadona-3819'});
+ assert.match(el('#modalMount').innerHTML,/data-food-id="mercadona-3819"[^>]*value="201.333"/);
+ const eatBanana=qty=>run(`saveFoodForm({dataset:{pantryFoodId:'mercadona-3819'},values:{date:'2026-11-23'},
+  querySelectorAll:()=>[{value:${qty},dataset:{foodId:'mercadona-3819'}}]})`);
+ assert.throws(()=>eatBanana(605),/No hay existencias/);
+ eatBanana(200);
+ assert.equal(run('state.logs.at(-1).title'),'Plátano de Canarias IGP');
+ assert.equal(run("DinoPantry.stock('mercadona-3819').qty"),404);
+ eatBanana(404);
+ assert.doesNotMatch(content(),/data-action="add-pantry-food" data-id="mercadona-3819"/);
+ run('state=bananaStart;render()');
  const before=run('DinoPantry.stock("chicken").qty');
  const normal=run('normal.id'),duplicate=run('duplicate.id');
  await logTupper(normal);

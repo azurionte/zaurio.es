@@ -153,7 +153,7 @@ async function main(){
   assert.equal(await page.locator('.food-button').count(),1,'only stocked Activia is suggested');
   assert.equal(await page.locator('[data-recipe="coffee"]').count(),0,'coffee requires milk too');
   await page.evaluate(()=>{DinoPantry.recount('milk',360);render()});
-  assert.equal(await page.locator('.food-button').count(),2,'stocked coffee appears with both ingredients');
+  assert.equal(await page.locator('.food-button').count(),3,'stocked milk and coffee each have a shortcut');
   const checkCompact=async(card,kcal)=>{
    assert.equal(await card.locator('.food-top .quick-kcal').innerText(),'≈ '+kcal+' kcal','kcal appears next to the icons');
    const rect=await card.evaluate(el=>{

@@ -301,8 +301,9 @@ function quickFoods(groups=[]){
   const kcal=mock.parts.every(p=>isNumber(food(p.foodId)?.kcal))?
    '≈ '+locale(logTotal(mock.parts.map(p=>makePart(p.foodId,p.qty))),0)+' kcal':'';
   const title=r.variant?r.name+' · '+r.variant:r.name;
-  const availability=r.available?(r.available===1?'1 disponible':r.available+' disponibles'):'';
+  const availability=r.stockLabel||(r.available?(r.available===1?'1 disponible':r.available+' disponibles'):'');
   const action=r.tupperId? 'data-action="pantry2-eat-tupper" data-id="'+htmlSafe(r.tupperId)+'" data-date="'+htmlSafe(selectedDate)+'"':
+   r.foodId?'data-action="add-pantry-food" data-id="'+htmlSafe(r.foodId)+'"':
    'data-action="add-food" data-recipe="'+htmlSafe(r.id)+'"';
   return '<button class="food-button illustrated-quick" type="button" '+action+' aria-label="'+htmlSafe(['Añadir '+title,kcal,availability].filter(Boolean).join(' · '))+'">'+
    '<span class="food-top"><span class="quick-pictures">'+foodPicture(mock,'sticker')+
