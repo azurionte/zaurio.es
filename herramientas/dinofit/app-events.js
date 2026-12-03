@@ -1,10 +1,10 @@
 
-const CACAOLAT_STEP=50;
-let cacaolatPour=null;
+const DRINK_STEP_ML=50, DRINK_DEFAULT_ML=250;
+let drinkPour=null;
 function closeModal(){
  const mount=$('#modalMount');if(!mount)return;
- const restore=cacaolatPour?.trigger;
- cacaolatPour=null;mount.hidden=true;mount.innerHTML='';openModalType='';formEntryId=null;
+ const restore=drinkPour?.trigger;
+ drinkPour=null;mount.hidden=true;mount.innerHTML='';openModalType='';formEntryId=null;
  if(restore?.isConnected)restore.focus();
 }
 function renderModal(title,body,footer=''){
@@ -110,53 +110,74 @@ function openFoodModal(recipeId,entryId=null,pantryFoodId=null){
  updateFoodEstimate();
  updateFoodMealPreview();
 }
-function openCacaolatGlass(recipe,trigger){
- const [foodId,amount]=recipe.parts[0];
- cacaolatPour={recipe,foodId,amount,date:selectedDate,trigger};
- openModalType='cacaolat-glass';
- renderModal(recipe.name,
-  '<p id="cacaolat-help" class="cacaolat-help">Pulsa el vaso para registrar la cantidad elegida.</p>'+
-  '<div class="cacaolat-controls" role="group" aria-label="Cantidad de Cacaolat">'+
-  '<button type="button" id="cacaolat-less" class="cacaolat-step" data-action="cacaolat-less" aria-label="Restar 50 ml">−</button>'+
-  '<button type="button" id="cacaolat-glass" class="cacaolat-glass" data-action="cacaolat-drink" aria-describedby="cacaolat-help">'+
+// A drink is recorded in its existing catalog/stock unit, never by rewriting the diary.
+function drinkStockUnitsPerMl(f){
+ if(!f||f.id==='coffee')return null;
+ const name=String(f.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const named=/\b(?:bebida|bebible|batido|refresco|zumo|agua|kombucha|licuado|leche|horchata)\b|\byogur(?:t)?\s+liquido\b/.test(name);
+ const drink=f.category==='drinks'||f.category==='beverages'||f.drink===true||named;
+ if(f.unit==='ml')return 1;
+ if(!drink)return null;
+ if(f.unit==='g')return Number.isFinite(f.gramsPerMl)&&f.gramsPerMl>0?f.gramsPerMl:1;
+ if(f.unit==='ud'){
+  const volume=Number(f.volumeMl??f.mlPerUnit??f.factor);
+  if(Number.isFinite(volume)&&volume>1)return 1/volume;
+ }
+ return null;
+}
+function drinkPart(f,ml){return [f.id,Math.round(ml*drinkStockUnitsPerMl(f)*1e9)/1e9]}
+function openDrinkGlass(f,trigger,{recipe=null,date=selectedDate}={}){
+ const amount=DRINK_DEFAULT_ML,foodId=f.id,title=recipe?.name||f.name;
+ drinkPour={recipe,f,foodId,title,amount,date,trigger};
+ openModalType='drink-glass';
+ renderModal(title,
+  '<p id="drink-help" class="drink-help">Pulsa el vaso para registrar la cantidad elegida.</p>'+
+  '<div class="drink-controls" role="group" aria-label="Cantidad de bebida">'+
+  '<button type="button" id="drink-less" class="drink-step" data-action="drink-less" aria-label="Restar 50 ml">−</button>'+
+  '<button type="button" id="drink-glass" class="drink-glass" data-action="drink-drink" aria-describedby="drink-help">'+
   '<svg viewBox="0 0 132 166" aria-hidden="true" focusable="false">'+
   '<path d="M9 16h114l-13 133a9 9 0 0 1-9 8H31a9 9 0 0 1-9-8Z" fill="#253d50" stroke="#cce7ec" stroke-width="3"/>'+
   '<path d="M16 59c26-13 40 10 64 0 14-6 27-6 36-2l-9 89q-1 5-6 5H31q-5 0-6-5Z" fill="#844732"/>'+
   '<path d="M16 59c26-13 40 10 64 0 14-6 27-6 36-2" fill="none" stroke="#f2b488" stroke-width="3"/>'+
   '<path d="m23 30 4 20m8 89h62" fill="none" stroke="#d7edf2" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>'+
   '<ellipse cx="66" cy="15" rx="57" ry="8" fill="#253d50" stroke="#cce7ec" stroke-width="3"/></svg>'+
-  '<span id="cacaolat-amount" class="cacaolat-amount">'+locale(amount)+' ml</span></button>'+
-  '<button type="button" id="cacaolat-more" class="cacaolat-step" data-action="cacaolat-more" aria-label="Añadir 50 ml">+</button>'+
-  '</div><p id="cacaolat-summary" class="cacaolat-summary" role="status"></p>');
- updateCacaolatGlass();
+  '<span id="drink-amount" class="drink-amount">'+locale(amount)+' ml</span></button>'+
+  '<button type="button" id="drink-more" class="drink-step" data-action="drink-more" aria-label="Añadir 50 ml">+</button>'+
+  '</div><p id="drink-summary" class="drink-summary" role="status"></p>');
+ updateDrinkGlass();
 }
-function updateCacaolatGlass(){
- const {foodId,amount}=cacaolatPour;
- const stock=pantry2Stock(foodId);
- const serving=locale(amount)+' ml';
- $('#cacaolat-amount').textContent=serving;
- $('#cacaolat-glass').setAttribute('aria-label','Registrar '+serving+' de Cacaolat');
- $('#cacaolat-less').setAttribute('aria-disabled',String(amount<=CACAOLAT_STEP));
- $('#cacaolat-more').setAttribute('aria-disabled',String(!pantry2HasStock([[foodId,amount+CACAOLAT_STEP]])));
- $('#cacaolat-summary').textContent=serving+' · '+locale(logTotal([makePart(foodId,amount)]))+' kcal'+
-  (stock.known?' · '+locale(stock.qty,stock.qty%1?1:0)+' ml disponibles':'');
+function updateDrinkGlass(){
+ const {f,foodId,amount,title}=drinkPour;
+ const stock=pantry2Stock(foodId), perMl=drinkStockUnitsPerMl(f), part=drinkPart(f,amount);
+ const serving=locale(amount)+' ml',canSave=pantry2HasStock([part]);
+ const approximate=f.unit==='g'&&!(Number.isFinite(f.gramsPerMl)&&f.gramsPerMl>0)||
+  f.unit==='ud'&&!(Number(f.volumeMl??f.mlPerUnit)>1);
+ $('#drink-amount').textContent=serving;
+ $('#drink-glass').setAttribute('aria-label','Registrar '+serving+' de '+title);
+ $('#drink-glass').setAttribute('aria-disabled',String(!canSave));
+ $('#drink-less').setAttribute('aria-disabled',String(amount<=DRINK_STEP_ML));
+ $('#drink-more').setAttribute('aria-disabled',String(!pantry2HasStock([drinkPart(f,amount+DRINK_STEP_ML)])));
+ $('#drink-summary').textContent=serving+' · '+locale(logTotal([makePart(...part)]))+' kcal'+
+  (stock.known?' · '+locale(Math.floor(stock.qty/perMl))+' ml disponibles':'')+
+  (approximate?' · Conversión aproximada':'')+(!canSave?' · Reduce la cantidad para ajustarla a tus existencias.':'');
 }
-function adjustCacaolatGlass(delta){
- if(!cacaolatPour)return;
- const next=cacaolatPour.amount+delta;
- if(next<CACAOLAT_STEP||!pantry2HasStock([[cacaolatPour.foodId,next]]))return;
- cacaolatPour.amount=next;updateCacaolatGlass();
+function adjustDrinkGlass(delta){
+ if(!drinkPour)return;
+ const next=drinkPour.amount+delta;
+ if(next<DRINK_STEP_ML||(delta>0&&!pantry2HasStock([drinkPart(drinkPour.f,next)])))return;
+ drinkPour.amount=next;updateDrinkGlass();
 }
-function drinkCacaolatGlass(){
- const pour=cacaolatPour;
+function saveDrinkGlass(){
+ const pour=drinkPour;
  if(!pour)return;
- const {foodId,amount,date,recipe}=pour;
- if(!pantry2HasStock([[foodId,amount]]))throw Error('No quedan existencias suficientes.');
- const parts=[makePart(foodId,amount)];
- // Closing clears the pending pour synchronously. A repeated click cannot save it twice.
+ const {f,amount,date,recipe,title,trigger}=pour, part=drinkPart(f,amount);
+ if(!pantry2HasStock([part]))return;
+ const parts=[makePart(...part)];
+ // Clear the pending glass synchronously, so repeated clicks cannot save twice.
  closeModal();
- saveFoodEntry({date,parts,recipe,meal:inferFoodMeal(date,parts,recipe)});
- const next=$('[data-action="add-food"][data-recipe="cacaolat"]');
+ saveFoodEntry({date,parts,recipe,title,meal:inferFoodMeal(date,parts,recipe)});
+ const action=trigger?.dataset?.action,id=trigger?.dataset?.recipe??trigger?.dataset?.id;
+ const next=action&&id?$$('[data-action]').find(b=>b.dataset.action===action&&(b.dataset.recipe??b.dataset.id)===id):null;
  (next||$('#dashboard-tab-nutrition'))?.focus?.();
 }
 function readFoodParts(form){
@@ -285,16 +306,22 @@ async function actionHandler(event){
    case 'close-modal':closeModal();break;
    case 'add-food':{
     const recipe=RECIPES.find(x=>x.id===button.dataset.recipe);
+    const f=recipe?.parts.length===1?food(recipe.parts[0][0]):null;
+    if(drinkStockUnitsPerMl(f)){openDrinkGlass(f,button,{recipe});break;}
     if(recipe&&typeof pantry2HasStock==='function'&&!pantry2HasStock(recipe.parts))throw Error('No quedan existencias suficientes.');
-    if(recipe?.id==='cacaolat'){openCacaolatGlass(recipe,button);break;}
     openFoodModal(button.dataset.recipe);
     if($('#foodForm'))$('#foodForm').dataset.recipeId=button.dataset.recipe;
     break;
    }
-   case 'add-pantry-food':openFoodModal(null,null,button.dataset.id);break;
-   case 'cacaolat-less':adjustCacaolatGlass(-CACAOLAT_STEP);break;
-   case 'cacaolat-more':adjustCacaolatGlass(CACAOLAT_STEP);break;
-   case 'cacaolat-drink':drinkCacaolatGlass();break;
+   case 'add-pantry-food':{
+    const f=food(button.dataset.id);
+    if(drinkStockUnitsPerMl(f))openDrinkGlass(f,button);
+    else openFoodModal(null,null,button.dataset.id);
+    break;
+   }
+   case 'drink-less':adjustDrinkGlass(-DRINK_STEP_ML);break;
+   case 'drink-more':adjustDrinkGlass(DRINK_STEP_ML);break;
+   case 'drink-drink':saveDrinkGlass();break;
    case 'edit-food':openFoodModal(null,button.dataset.id);break;
    case 'delete-food':{
     const id=button.dataset.id;
@@ -344,7 +371,7 @@ function changeHandler(event){
 }
 function keyHandler(event){
  if(event.key==='Escape'&&!$('#modalMount').hidden){closeModal();return;}
- if(cacaolatPour&&event.key==='Tab'){
+ if(drinkPour&&event.key==='Tab'){
   const controls=[...$('#modalMount').querySelectorAll('button')],first=controls[0],last=controls.at(-1);
   if(event.shiftKey&&event.target===first){event.preventDefault();last?.focus();}
   else if(!event.shiftKey&&event.target===last){event.preventDefault();first?.focus();}

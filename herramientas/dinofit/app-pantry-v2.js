@@ -323,7 +323,11 @@ function pantry2QuickGroups(date){
  for(const {t} of entries){const key=nameKey(t);names.set(key,(names.get(key)||0)+1);}
  const tuppers=entries.map(({t,count})=>({tupperId:t.id,name:t.title||'Tupper',
   parts:t.ingredients.map(x=>[x.foodId,x.qty]),available:count,variant:names.get(nameKey(t))>1?pantry2TupperPortion(t):''}));
- const stocked=ids=>RECIPES.filter(r=>ids.includes(r.id)&&pantry2HasStock(r.parts));
+ const stocked=ids=>RECIPES.filter(r=>{
+  if(!ids.includes(r.id))return false;
+  const f=r.parts.length===1?food(r.parts[0][0]):null;
+  return pantry2HasStock(drinkStockUnitsPerMl(f)?[drinkPart(f,DRINK_STEP_ML)]:r.parts);
+ });
  const result=[
   {id:'tuppers',title:'Tuppers preparados',emoji:'🍲',choices:tuppers},
   {id:'fruit',title:'Fruta',emoji:'🍌',choices:[]},
@@ -333,7 +337,7 @@ function pantry2QuickGroups(date){
  const represented=new Set(result.flatMap(g=>g.choices
   .filter(choice=>!choice.tupperId&&choice.parts.length===1).map(choice=>choice.parts[0][0])));
  for(const f of state.foods||[]){
-  const category=f.category==='fruit'?'fruit':pantryGroup(f);
+  const category=drinkStockUnitsPerMl(f)?'drinks':f.category==='fruit'?'fruit':pantryGroup(f);
   const group=result.find(g=>g.id===(category==='dairy'?'treats':category));
   if(!group||!['fruit','dairy','drinks'].includes(category)||f.id==='coffee'||represented.has(f.id))continue;
   const choice=pantry2QuickProduct(f.id);
@@ -344,6 +348,9 @@ function pantry2QuickGroups(date){
 function pantry2QuickProduct(id){
  const f=food(id),stock=pantry2Stock(id);
  if(!f||!stock.known||stock.qty<0.01)return null;
+ if(drinkStockUnitsPerMl(f))return pantry2HasStock([drinkPart(f,DRINK_STEP_ML)])?{
+  foodId:id,name:f.name,parts:[drinkPart(f,DRINK_DEFAULT_ML)],variant:DRINK_DEFAULT_ML+' ml',stockLabel:pantry2SummaryQty(id,stock)
+ }:null;
  const portion=f.unit==='ud'?1:f.unit==='g'&&stock.pieces>=1?stock.qty/stock.pieces:100;
  const qty=pantry2Round(Math.min(stock.qty,Math.max(portion,0.01)));
  return {foodId:id,name:f.name,parts:[[id,qty]],stockLabel:pantry2SummaryQty(id,stock)};
@@ -596,7 +603,8 @@ function pantry2Action(button){
   case 'pantry2-edit-tupper':pantry2OpenCook(id);return true;
   case 'pantry2-showall':pantry2ShowAll=true;render();return true;
   case 'pantry2-eat':{
-   if(pantry2Unit(id)!=='ud'){openPantryConsume(id);return true}
+   const f=food(id);
+   if(drinkStockUnitsPerMl(f)||pantry2Unit(id)!=='ud'){openPantryConsume(id,button);return true}
    pantry2EatUnit(id);changed('Consumo añadido al diario.');return true;
   }
   case 'pantry2-eat-tupper':{

@@ -482,16 +482,17 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 @media(max-width:370px){.pantry2-grid{grid-template-columns:1fr}.pantry2-card{min-height:165px}}
 
 /* A single illustrated action logs the currently selected glass; the smaller controls only change its volume. */
-.cacaolat-help,.cacaolat-summary{text-align:center;color:#c8dbe5;font-size:13px}
-.cacaolat-controls{display:grid;grid-template-columns:44px minmax(0,132px) 44px;align-items:center;justify-content:center;gap:clamp(7px,3vw,18px);margin:12px 0}
-.cacaolat-step{width:44px;height:44px;border:1px solid #6b8294;border-radius:50%;background:#293d51;font-size:24px;line-height:1}
-.cacaolat-step[aria-disabled="true"]{opacity:.42;cursor:default}
-.cacaolat-glass{position:relative;display:grid;align-items:center;min-width:0;padding:0;border:0;border-radius:15px;background:transparent;touch-action:manipulation}
-.cacaolat-glass svg{display:block;width:100%;height:auto}
-.cacaolat-glass:hover svg{filter:brightness(1.14)}
-.cacaolat-glass:focus-visible,.cacaolat-step:focus-visible{outline:2px solid #c8f5dc;outline-offset:3px}
-.cacaolat-amount{position:absolute;inset:56% 0 auto;text-align:center;font-size:clamp(18px,5vw,24px);font-weight:780;line-height:1;color:#fff5e9;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #382015}
-.cacaolat-summary{min-height:1.5em}
+.drink-help,.drink-summary{text-align:center;color:#c8dbe5;font-size:13px}
+.drink-controls{display:grid;grid-template-columns:44px minmax(0,132px) 44px;align-items:center;justify-content:center;gap:clamp(7px,3vw,18px);margin:12px 0}
+.drink-step{width:44px;height:44px;border:1px solid #6b8294;border-radius:50%;background:#293d51;font-size:24px;line-height:1}
+.drink-step[aria-disabled="true"]{opacity:.42;cursor:default}
+.drink-glass{position:relative;display:grid;align-items:center;min-width:0;padding:0;border:0;border-radius:15px;background:transparent;touch-action:manipulation}
+.drink-glass[aria-disabled="true"]{opacity:.55;cursor:default}
+.drink-glass svg{display:block;width:100%;height:auto}
+.drink-glass:hover svg{filter:brightness(1.14)}
+.drink-glass:focus-visible,.drink-step:focus-visible{outline:2px solid #c8f5dc;outline-offset:3px}
+.drink-amount{position:absolute;inset:56% 0 auto;text-align:center;font-size:clamp(18px,5vw,24px);font-weight:780;line-height:1;color:#fff5e9;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #382015}
+.drink-summary{min-height:1.5em}
 
 /* DinoFit Compra. Keep the dashboard compact; detail belongs in the editor. */
 .compra-home{--compra-edge:#8cd6b437;--compra-panel:#12221e;--compra-green:#acdfbb;--compra-ink:#e7f2e9;max-width:1010px;margin-inline:auto}

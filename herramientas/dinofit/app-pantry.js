@@ -168,8 +168,9 @@ function openPantryBatch(id=null){
  '<div style="grid-column:1/-1"><h3>Ingredientes del lote completo</h3><p class="helper">Se pueden completar al cocinar.</p>'+
  pantryIngredientsFields(batch)+'</div>'+pantryFooter('Guardar lote')+'</form>');
 }
-function openPantryConsume(id){
+function openPantryConsume(id,trigger){
  const f=food(id);if(!f)throw Error('Producto no encontrado.');
+ if(drinkStockUnitsPerMl(f)){openDrinkGlass(f,trigger,{date:isoToday()});return;}
  renderModal('Registrar consumo','<form id="pantryConsumeForm" class="input-grid" data-id="'+htmlSafe(id)+'">'+
  '<p class="helper" style="grid-column:1/-1">'+htmlSafe(f.name)+'</p>'+
  '<label>Fecha<input type="date" name="date" value="'+isoToday()+'" required></label>'+
@@ -235,7 +236,7 @@ function pantryAction(button){
  case 'pantry-count':openPantryCount(id);return true;
  case 'pantry-product-new':openPantryProduct();return true;
  case 'pantry-shop-add':openPantryShop();return true;
- case 'pantry-consume':openPantryConsume(id);return true;
+ case 'pantry-consume':openPantryConsume(id,button);return true;
  case 'pantry-batch-add':openPantryBatch();return true;
  case 'pantry-batch-edit':openPantryBatch(id);return true;
  case 'pantry-shop-remove':state.pantry.shopping=state.pantry.shopping.filter(s=>s.id!==id);changed('Articulo quitado.');return true;
