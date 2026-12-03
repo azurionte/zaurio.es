@@ -79,7 +79,8 @@ assert.ok(goals.includes('Tu camino hasta')&&goals.includes('Actividad física')
 run('dashboardArea="nutrition"');
 const foods=run('currentDay()');
 assert.equal((foods.match(/data-recipe=/g)||[]).length,0,'no unverified template choices when pantry state is unavailable');
-assert.ok(foods.includes('¿Qué has comido?')&&foods.includes('existencias confirmadas'));
+assert.match(foods,/food-records-section[\s\S]*?df-radial-live[\s\S]*?data-radial-click="root"/);
+assert.doesNotMatch(foods,/quick-foods-section|df-radial-option/,'the old menu is replaced by one closed control');
 assert.ok(foods.includes('Día completo'));
 assert.equal(run('makePart("cola",330).kcal'),0);
 
@@ -101,7 +102,7 @@ assert.match(run('state.profile.diaryReferenceKcal=2000; currentDay()'),/2000 kc
 assert.equal(run('JSON.stringify(state.weights)'),referenceBefore);
 run('state.profile.diaryReferenceKcal=null');
 assert.ok(overview.includes('data-id="Desayuno"')&&overview.includes('data-id="Comida"')&&overview.includes('data-id="Merienda"')&&overview.includes('data-id="Cena"'),'all four meal periods available');
-assert.ok(overview.indexOf('id="diary-details-panel"')<overview.indexOf('quick-foods-section'),'details are attached to the summary, before the quick adds');
+assert.ok(overview.indexOf('id="diary-details-panel"')<overview.indexOf('df-radial-live'),'details are attached to the summary, before the quick adds');
 assert.doesNotMatch(overview,/TU ALIMENTACIÓN|A UN TOQUE|TU SEGUIMIENTO/);
 const illustrated=run('diaryDetails="all";currentDay()');
 assert.equal((illustrated.match(/data-action="edit-food"/g)||[]).length,3,'one editable card for each record');

@@ -899,3 +899,80 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
  .calendar-bar .today{min-height:31px;padding:0 4px}
 }
 @media(prefers-reduced-motion:reduce){.dino-sync[data-sync-state=busy] .dino-sync-icon{animation:none}}
+
+
+.df-radial-demo{margin-block:18px 0;background:radial-gradient(ellipse at 50% 62%,#26374b 0%,transparent 62%),var(--panel)}
+.df-radial-demo .section-head p{color:var(--muted);font-size:.78rem}
+.df-radial{position:relative;isolation:isolate;width:min(100%,340px);height:111px;margin-inline:auto;transition:height .38s cubic-bezier(.18,.76,.22,1)}
+.df-radial[data-level]:not([data-level="closed"]){height:247px}
+.df-radial [data-radial-options]{position:absolute;inset:0;pointer-events:none}
+.df-radial-halo{position:absolute;left:50%;top:50%;width:162px;height:162px;margin:-81px 0 0 -81px;border-radius:50%;border:1px solid #80dbad;box-shadow:0 0 40px #6cdfae38,inset 0 0 16px #75eb9d38;opacity:0;pointer-events:none}
+.df-radial-center{position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);border:1px solid #acf8c38c;border-radius:50%;width:60px;height:60px;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#427258,#233d46 70%);box-shadow:0 0 30px #8be69d38,inset 0 1px 5px #beffc638;color:#edfff0;font-size:30px;font-weight:450;line-height:1}
+.df-radial-center:hover{box-shadow:0 0 36px #a4ffb56b,inset 0 1px 5px #beffc638}
+.df-radial[data-level]:not([data-level="closed"]) .df-radial-center{width:44px;height:44px;font-size:19px}
+.df-radial-option{--x:0%;--y:-84px;position:absolute;top:calc(50% + var(--y));left:calc(50% + var(--x));transform:translate(-50%,-50%);min-width:62px;max-width:110px;min-height:44px;display:grid;justify-items:center;gap:3px;padding:4px 2px;background:none;border:0;border-radius:9px;color:var(--text);font-size:.78rem;font-weight:650;line-height:1.15;text-align:center;pointer-events:auto;animation:df-radial-arrive .36s cubic-bezier(.19,.75,.22,1) both;animation-delay:calc(var(--i)*32ms)}
+.df-radial-option span{font-size:23px;filter:drop-shadow(0 0 8px #b4ffd25c)}
+.df-radial-option:hover{color:#b4ffce}
+.df-radial-option:nth-child(2){--x:24%;--y:45px}
+.df-radial-option:nth-child(3){--x:-24%;--y:45px}
+.df-radial-result{min-height:22px;text-align:center;color:#b1f8c5;font-size:.81rem}
+@keyframes df-radial-arrive{from{opacity:0;transform:translate(-50%,-50%) scale(1.22);filter:blur(4px)}to{opacity:1;transform:translate(-50%,-50%) scale(1);filter:none}}
+@media(prefers-reduced-motion:reduce){.df-radial{transition:none}.df-radial-option{animation:none}}
+
+
+/* Concentric radial preview */
+.df-radial{width:min(100%,276px);--df-choice:#98f0bd}
+.df-radial-demo .df-radial,.df-radial-demo .df-radial[data-level]:not([data-level="closed"]){height:auto;aspect-ratio:1;transition:none}
+.df-radial-halo{background:none;box-shadow:none;border:0;opacity:1;z-index:3}
+.df-radial-halo i{position:absolute;inset:0;border-radius:50%;border:1.5px solid var(--df-choice);box-shadow:0 0 16px color-mix(in srgb,var(--df-choice),transparent 40%),inset 0 0 12px color-mix(in srgb,var(--df-choice),transparent 68%);opacity:0}
+.df-radial-center{border-color:color-mix(in srgb,var(--df-choice),transparent 35%);background:radial-gradient(circle at 30% 20%,color-mix(in srgb,var(--df-choice) 38%,#253347),#232f43 75%);box-shadow:0 0 25px color-mix(in srgb,var(--df-choice),transparent 68%),inset 0 1px 5px #fff3;transition:background .25s,border-color .25s,box-shadow .25s}
+.df-radial[data-level="closed"] .df-radial-center{--df-choice:#98f0bd}
+.df-radial [data-radial-options]{transform-origin:center}
+.df-radial-option,.df-radial-option:nth-child(n){position:absolute;inset:0;min-width:0;max-width:none;min-height:0;display:block;padding:0;transform:none;line-height:1.14;pointer-events:none;animation:df-gajo-in .38s cubic-bezier(.19,.75,.22,1) backwards;animation-delay:calc(var(--i)*32ms)}
+.df-radial[data-ripple="out"] .df-radial-option{animation-name:df-gajo-out}
+.df-radial-option svg{position:absolute;width:100%;height:100%;inset:0;overflow:visible}
+.df-radial-option path{pointer-events:visiblePainted;fill:color-mix(in srgb,var(--df-gajo) 16%,#172339);stroke:color-mix(in srgb,var(--df-gajo),transparent 46%);stroke-width:1;stroke-linejoin:round;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--df-gajo),transparent 75%));transition:fill .16s,stroke .16s,filter .16s}
+.df-radial-option:hover path,.df-radial-option:focus-visible path,.df-radial-option[data-chosen] path{fill:color-mix(in srgb,var(--df-gajo) 37%,#172339);stroke:var(--df-gajo);filter:drop-shadow(0 0 8px color-mix(in srgb,var(--df-gajo),transparent 33%));}
+.df-radial-option:focus-visible{outline:none}
+.df-radial-option .df-radial-label{position:absolute;display:grid;justify-items:center;gap:3px;top:15.5%;left:50%;width:92px;max-width:37%;transform:translate(-50%,-50%);pointer-events:auto;font-size:.74rem;filter:none;color:var(--text);text-align:center}
+.df-radial-label i{font-size:21px;font-style:normal;filter:drop-shadow(0 0 5px var(--df-gajo))}
+.df-radial-option:nth-child(2) .df-radial-label{top:67%;left:80%}
+.df-radial-option:nth-child(3) .df-radial-label{top:67%;left:20%}
+@keyframes df-gajo-in{from{opacity:0;transform:scale(1.19);filter:blur(4px)}to{opacity:1;transform:scale(1);filter:none}}
+@keyframes df-gajo-out{from{opacity:0;transform:scale(.62);filter:blur(3px)}to{opacity:1;transform:scale(1);filter:none}}
+@media(prefers-reduced-motion:reduce){.df-radial-option,.df-radial[data-ripple="out"] .df-radial-option{animation:none}.df-radial-center{transition:none}}
+
+
+.df-radial-halo>i{border-width:1px;box-shadow:0 0 12px color-mix(in srgb,var(--df-choice),transparent 72%)}
+.df-radial-option:nth-child(n){animation-duration:.52s}
+.df-radial-option path{stroke-width:.7;filter:none}
+.df-radial-option:hover path,.df-radial-option:focus-visible path,.df-radial-option[data-chosen] path{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--df-gajo),transparent 57%))}
+.df-radial[data-level="confirm"] .df-radial-center{width:63px;height:63px;font-size:30px;pointer-events:none}
+.df-radial-confirmation{position:absolute;top:calc(50% + 45px);left:50%;width:100%;text-align:center;transform:translateX(-50%);color:#c4f6d6;font-size:.81rem;font-weight:650;pointer-events:none;animation:df-radial-label-in .48s ease both}
+.df-radial-sparks{position:absolute;inset:0;pointer-events:none}
+.df-radial-sparks i{position:absolute;inset:auto;left:50%;top:50%;font-size:13px;font-style:normal;color:#a8f3c7;border:0;box-shadow:none;text-shadow:0 0 6px #7ce6ab;animation:df-radial-drift .8s ease-out both;animation-delay:var(--sd)}
+@keyframes df-radial-drift{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}24%{opacity:.83}100%{opacity:0;transform:translate(calc(-50% + var(--sx)),calc(-50% + var(--sy))) scale(.45)}}
+@keyframes df-radial-label-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.df-radial-option:nth-child(n),.df-radial[data-ripple="out"] .df-radial-option,.df-radial-confirmation{animation:none}}
+
+.df-radial-halo{width:100%;height:auto;aspect-ratio:1;margin:0;transform:translate(-50%,-50%)}
+@media(prefers-reduced-motion:no-preference){.df-radial[data-ripple="in"] .df-radial-option:nth-child(n){animation-delay:calc(235ms + var(--i)*18ms);animation-duration:510ms;animation-name:df-wave-reveal}}
+@keyframes df-wave-reveal{from{opacity:0;transform:scale(1.045);filter:blur(2px)}to{opacity:1;transform:scale(1);filter:none}}
+
+
+/* Live food control, below the nutrition widgets, with no card chrome. */
+.df-radial-live.df-radial-demo{margin:0 auto;background:none}
+.df-radial-live .df-radial{width:min(90%,310px);max-width:100%}
+.df-radial-live .df-radial-option:nth-child(n) .df-radial-label{left:var(--df-x);top:var(--df-y);width:98px;max-width:34%;gap:2px;overflow-wrap:anywhere}
+.df-radial-live .df-radial-label b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:.73rem}
+.df-radial-live .df-radial-label small{font-size:.64rem;line-height:1.04;color:var(--muted)}
+.df-radial-empty,.df-radial-pour{position:absolute;inset-inline:0;text-align:center;margin:0}
+.df-radial-empty{top:calc(50% + 45px);color:var(--muted)}
+.df-radial-pour{top:5%;display:grid;justify-items:center;gap:7px;pointer-events:auto}
+.df-radial-pour>div{display:flex;align-items:center;gap:14px}
+.df-radial-pour button{min-width:42px;min-height:42px;border-radius:50%;border:1px solid #89bcda7a;background:#223c51;color:#e8faff;font-weight:650}
+.df-radial-pour button[aria-disabled=true]{opacity:.45}
+.df-radial-pour .df-radial-glass{display:grid;justify-items:center;gap:1px;border:0;border-radius:12px;padding:4px 12px;background:none}
+.df-radial-glass svg{width:42px;height:53px;color:#b9daef}
+.df-radial-pour small{color:var(--muted)}
+.df-radial[data-level=pour] .df-radial-center{top:78%}

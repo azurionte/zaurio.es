@@ -269,12 +269,12 @@ function addQuickServing({recipe=null,foodId=null,trigger=null}){
  const parts=choice.parts.map(([id,qty])=>makePart(id,qty));
  return saveFoodEntry({date:selectedDate,parts,recipe,title:choice.name,meal:inferFoodMeal(selectedDate,parts,recipe)});
 }
-function saveFoodEntry({date,parts,recipe,previous,meal,note,title}){
+function saveFoodEntry({date,parts,recipe,previous,meal,note,title,celebrate=true}){
  const next={...(previous||{}),id:previous?.id||uid(),date,meal,title:previous?.title||recipe?.name||title||'Comida',note:String(note||'').trim().slice(0,500),parts};
  if(!['Desayuno','Comida','Merienda','Cena','Otro'].includes(next.meal))throw Error('Momento no válido.');
  state.logs=state.logs.filter(x=>x.id!==next.id).concat(next);
  selectCalendarDay(date,false);closeModal();changed(previous?'Comida actualizada.':undefined);
- if(!previous)showFoodAdded(next);
+ if(!previous&&celebrate)showFoodAdded(next);
  return next;
 }
 function openActivityModal(){

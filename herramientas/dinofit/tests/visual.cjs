@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{
 });
 function listen(){return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server.address().port)))}
 async function main(){
- const port=await listen();const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const port=await listen();const browser=await chromium.launch({headless:true,executablePath:process.env.DINOFIT_CHROME||undefined,args:['--no-sandbox']});
  const dir=path.join(__dirname,'visual');fs.mkdirSync(dir,{recursive:true});
  try{
  for(const [name,width,height] of [['desktop',1366,850],['iphone',390,844]]){
@@ -183,26 +183,33 @@ async function main(){
   await page.locator('[data-action=close-modal]').first().click();
   await page.screenshot({path:path.join(dir,name+'-goal.png'),fullPage:true});
   await page.locator('[data-action=dashboard-tab][data-tab=nutrition]').click();
-  assert.equal(await page.locator('.food-button').count(),0,'no stock-backed shortcut if balances are unknown');
+  const radial=page.locator('.df-radial-live'),radialCenter=radial.locator('.df-radial-center');
+  const radialClick=key=>radial.locator('[data-radial-click="'+key+'"] .df-radial-label').click();
+  const radialOpen=async key=>{await radialCenter.click();if(key)await radialClick(key);};
+  const radialChoose=ref=>radial.locator('[data-ref="'+ref+'"] .df-radial-label').click();
+  const radialDone=async label=>{await radial.locator('.df-radial-confirmation').filter({hasText:label}).waitFor();await page.waitForFunction(()=>document.querySelector('.df-radial-center')?.textContent==='+');};
+  await page.evaluate(()=>{persistNow=async()=>true});
+  assert.equal(await page.locator('.quick-foods-section').count(),0,'only the radial control under the summary');
+  await radialOpen();assert.match(await radial.innerText(),/No hay existencias/);
+  await radialCenter.click();
   const stockBeforeQuickChecks=await page.evaluate(()=>structuredClone(state.pantry));
   await page.evaluate(()=>{DinoPantry.recount('activia-cereales',1);DinoPantry.recount('coffee',3);render()});
-  assert.equal(await page.locator('.food-button').count(),1,'only stocked Activia is suggested');
-  assert.equal(await page.locator('[data-recipe="coffee"]').count(),0,'coffee requires milk too');
-  await page.evaluate(()=>{DinoPantry.recount('milk',360);render()});
-  assert.equal(await page.locator('.food-button').count(),3,'stocked milk and coffee each have a shortcut');
-  const checkCompact=async(card,kcal)=>{
-   assert.equal(await card.locator('.food-top .quick-kcal').innerText(),'≈ '+kcal+' kcal','kcal appears next to the icons');
-   const rect=await card.evaluate(el=>{
-    const top=el.querySelector('.food-top'),title=el.querySelector('.quick-copy'),art=el.querySelector('.food-sticker-icons'),kcal=el.querySelector('.quick-kcal');
-    const topBounds=top.getBoundingClientRect(),kcalBounds=kcal.getBoundingClientRect();
-    return {inner:el.scrollWidth-el.clientWidth,topHeight:topBounds.height,titleGap:title.getBoundingClientRect().top-topBounds.bottom,
-     sameRow:kcalBounds.top<art.getBoundingClientRect().bottom&&kcalBounds.bottom>art.getBoundingClientRect().top};
-   });
-   assert.ok(rect.inner<=1&&rect.topHeight<35&&rect.titleGap>=0&&rect.titleGap<9&&rect.sameRow,'compact single icon/kcal row and no blank band: '+JSON.stringify(rect));
-  };
-  await checkCompact(page.locator('[data-recipe="activia"]'),56);
-  await checkCompact(page.locator('[data-recipe="coffee"]'),44);
-  assert.equal(await page.locator('[data-recipe="coffee"] .quick-copy small').count(),0,'no recipe quantity subline for coffee');
+  await radialOpen('dessert');
+  await radial.locator('[data-ref="activia"] .df-radial-label').waitFor();
+  assert.equal(await radial.locator('.df-radial-option').count(),1);
+  await page.evaluate(()=>{DinoPantry.recount('milk',360);DinoPantry.recount('cola',400);render()});
+  await radialOpen('drink');await radialChoose('cola');
+  await radial.getByRole('button',{name:'Registrar 250 ml'}).waitFor();
+  await radial.getByRole('button',{name:'Añadir 50 ml'}).click();
+  await radial.getByRole('button',{name:'Registrar 300 ml'}).waitFor();
+  await radial.getByRole('button',{name:'Restar 50 ml'}).click();
+  const beforePour=await page.evaluate(()=>state.logs.length);
+  await radial.getByRole('button',{name:'Registrar 250 ml'}).click();
+  await radialDone('Coca-Cola');
+  assert.equal(await page.evaluate(()=>state.logs.length),beforePour+1);
+  assert.equal(await page.evaluate(()=>state.logs.at(-1).parts[0].qty),250);
+  assert.equal(await page.evaluate(()=>DinoPantry.stock('cola').qty),150);
+  await page.evaluate(()=>{state.logs.pop();render()});
   if(name==='iphone'){
    for(const narrow of [320,350,390]){
     await page.setViewportSize({width:narrow,height});
@@ -259,7 +266,7 @@ async function main(){
   }
   const summaryGeometry=()=>page.evaluate(()=>{
    const rect=s=>document.querySelector(s).getBoundingClientRect();
-   const summary=rect('.nutrition-overview'),quick=rect('.quick-foods-section');
+   const summary=rect('.nutrition-overview'),quick=rect('.df-radial-live');
    return [summary.height,quick.top+scrollY];
   });
   const closedSummary=await summaryGeometry();
@@ -347,7 +354,7 @@ async function main(){
   await page.locator('[data-action=close-modal]').first().click();
   await page.keyboard.press('Escape');
   const initialFoodLogs=await page.evaluate(()=>structuredClone(state.logs));
-  await page.locator('[data-recipe=activia]').click();
+  await radialOpen('dessert');await radialChoose('activia');await radialDone('Activia');
   assert.equal(await page.locator('#foodForm').count(),0,'yogurt registers directly');
   assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Merienda','yogurt is inferred as a snack');
   assert.equal(await page.evaluate(()=>state.logs.length),initialFoodLogs.length+1);
@@ -359,9 +366,9 @@ async function main(){
   await page.locator('[data-action=confirm-in-app]').click();
   assert.equal(await page.evaluate(()=>state.logs.length),initialFoodLogs.length);
   await page.evaluate(()=>{state.logs=[];selectedDate='2026-04-18';diaryDetails=null;render();});
-  await page.locator('[data-recipe=coffee]').click();
+  await radialOpen('drink');await radialChoose('coffee');await radialDone('Caf\u00e9');
   assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Desayuno','first coffee is recorded as breakfast');
-  await page.locator('[data-recipe=coffee]').click();
+  await radialOpen('drink');await radialChoose('coffee');await radialDone('Caf\u00e9');
   assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Desayuno','a second coffee before lunch is still breakfast');
   await page.evaluate(({logs,pantry})=>{state.logs=logs;state.pantry=pantry;render();},{logs:initialFoodLogs,pantry:stockBeforeQuickChecks});
   // Test a browser left open overnight, without affecting any real user data.
@@ -455,13 +462,17 @@ async function main(){
   await page.locator('[data-action="dashboard-tab"][data-tab="nutrition"]').click();
   assert.equal(await page.locator('#calendarBar').isVisible(),true,'calendar returns in diary');
   assert.equal(await page.getByText('Tuppers disponibles',{exact:true}).count(),0,'the kcal tab never shows a standalone stock list');
-  const quickTupper=page.locator('.quick-foods-section [data-action="pantry2-eat-tupper"]');
-  assert.equal(await quickTupper.count(),1,'two identical portions share an existing-section shortcut');
-  await checkCompact(quickTupper,170);
-  assert.match(await quickTupper.innerText(),/2 disponibles/);
-  await quickTupper.click();
+  await radialOpen('tupper');await radialClick('plain');
+  const quickTupper=radial.locator('[data-radial-click="item"] .df-radial-label');
+  await quickTupper.first().waitFor();
+  assert.equal(await quickTupper.count(),1,'two identical portions share a shortcut');
+  assert.match(await quickTupper.innerText(),/2 disp\./);
+  await quickTupper.click();await radialDone('pechuga');
+  await radialOpen('tupper');await radialClick('plain');
+  await quickTupper.first().waitFor();
   assert.equal(await quickTupper.count(),1,'shortcut stays with the remaining portion');
-  assert.match(await quickTupper.innerText(),/1 disponible/);
+  assert.match(await quickTupper.innerText(),/1 disp\./);
+  for(const level of ['tupper','root','closed']){await radialCenter.click();await page.waitForFunction(level=>document.querySelector('[data-radial-stage]').dataset.level===level,level);}
   assert.ok((await tabGeometry()).fullyShown,'active tab stays visible after recording a tupper rerenders the diary');
   assert.equal(await page.evaluate(()=>DinoPantry.available().length),1,'one consumed, one remains');
   assert.equal(await page.evaluate(()=>DinoPantry.stock('chicken').qty),309.5,'no double debit');
