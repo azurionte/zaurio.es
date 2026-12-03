@@ -204,18 +204,19 @@ async function main(){
    const stage=center.closest('[data-radial-stage]'), opts=stage.querySelector('[data-radial-options]');
    const ring=stage.querySelector('.df-radial-halo>i');
    center.click();
-   const immediately=opts.childElementCount===0;
+   const immediately=opts.childElementCount===0, plusGone=center.textContent!=='+';
    let waveSeen=false;
    for(let frame=0;frame<70&&!opts.childElementCount;frame++){
     await new Promise(resolve=>requestAnimationFrame(resolve));
     if(!opts.childElementCount&&Number(getComputedStyle(ring).opacity)>.16)waveSeen=true;
    }
-   return {width,pulse,reduced,immediately,waveSeen};
+   return {width,pulse,reduced,immediately,waveSeen,plusGone};
   });
   assert.equal(sequence.width,72);
   if(!sequence.reduced){
    assert.equal(sequence.pulse,'df-radial-invite');
    assert.equal(sequence.immediately,true,'no option mounts at the beginning of the wave');
+   assert.equal(sequence.plusGone,true,'the + disappears before the options');
    assert.equal(sequence.waveSeen,true,'the inward wave is visible before any option mounts');
   }
   const banana='\u{1f34c}';
@@ -332,6 +333,9 @@ async function main(){
   assert.equal(await page.locator('.food-record-card').count(),2,'the arc period filters records');
   await page.getByRole('button',{name:'Ver diario completo'}).click();
   assert.equal(await page.locator('.food-record-card').count(),6,'six food cards after opening records');
+  assert.equal(await page.locator('[data-flat-diary] > .food-record-card').count(),6,'every period shares one grid');
+  assert.equal(await radialCenter.isVisible(),false,'the + cannot cover the diary dropdown');
+  assert.equal(await page.locator('.diary-detail-group').count(),0,'no separate meal headings');
   assert.equal(await page.locator('.plate-gallery').count(),0,'duplicate gallery must not render');
   assert.equal(await page.locator('.nutrition-overview').count(),1,'one panel contains summary and food diary');
   assert.equal(await page.locator('.food-record-card [data-action=edit-food]').count(),6,'one editable item for each meal log');
@@ -493,6 +497,8 @@ async function main(){
   assert.equal(await page.locator('#calendarBar').isVisible(),true,'calendar returns in diary');
   assert.equal(await page.getByText('Tuppers disponibles',{exact:true}).count(),0,'the kcal tab never shows a standalone stock list');
   await page.evaluate(()=>selectCalendarDay(DinoPantry.available()[0].date));
+  const openDetails=page.getByRole('button',{name:'Ocultar detalle'});
+  if(await openDetails.isVisible())await openDetails.click();
   await radialOpen('tupper');await radialClick('plain');
   const quickTupper=radial.locator('[data-radial-click="item"] .df-radial-label');
   await quickTupper.first().waitFor();

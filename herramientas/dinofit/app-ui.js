@@ -530,10 +530,7 @@ function foodDiaryDetails(){
    '<button type="button" class="food-card-edit" data-action="edit-food" data-id="'+id+'" aria-label="Ver detalles y editar '+name+'"></button></article>';
  }).join(''):'<div class="empty">Sin registros para este momento del día.</div>';
  const title=diaryDetails==='all'?'Alimentos registrados':diaryMeals.find(m=>m.id===diaryDetails)?.label||'Alimentos registrados';
- const groups=diaryDetails==='all'?[...diaryMeals,{id:'Otro',label:'Otros registros'}].map(meal=>({...meal,records:visible.filter(e=>meal.id==='Otro'?!diaryMeals.some(m=>m.id===e.meal):e.meal===meal.id)})).filter(meal=>meal.records.length):[];
- const cards=records=>'<div class="food-record-grid" role="list">'+foodRecords(records)+'</div>';
- const body=groups.length?groups.map(meal=>'<div class="diary-detail-group diary-segment-'+(meal.tone||'other')+
-  '"><h4>'+htmlSafe(meal.label)+' <small>'+meal.records.length+(meal.records.length===1?' registro':' registros')+'</small></h4>'+cards(meal.records)+'</div>').join(''):cards(visible);
+ const body='<div class="food-record-grid"'+(diaryDetails==='all'?' data-flat-diary':'')+' role="list">'+foodRecords(visible)+'</div>';
  return '<section id="diary-details-panel" data-detail="'+htmlSafe(diaryDetails)+'" tabindex="-1" class="section food-records-section" aria-label="'+htmlSafe(title)+'">'+
   '<div class="food-diary-heading"><div><h3>'+htmlSafe(title)+'</h3><p>Toca un registro para ver o editar los detalles.</p></div>'+
    diaryDetailButton(diaryDetails,'Ocultar detalle')+'</div>'+body+'</section>';
@@ -1447,7 +1444,7 @@ if(typeof activeView!=='undefined'&&activeView==='compra')render();
 
 
 function dinoRadialMenu(){
- return '<div class="df-radial-demo df-radial-live" role="group" aria-label="Qué has comido"><div class="df-radial" data-radial-stage data-level="closed"><div class="df-radial-halo" aria-hidden="true"><i></i><i></i><i></i></div><div data-radial-options></div><button type="button" class="df-radial-center" data-radial-click="root" aria-label="Añadir alimento" aria-expanded="false">+</button></div><div class="dino-sr-only" role="status" data-radial-result></div></div>';
+ return '<div class="df-radial-demo df-radial-live"'+(diaryDetails?' inert aria-hidden="true"':'')+' role="group" aria-label="Qué has comido"><div class="df-radial" data-radial-stage data-level="closed"><div class="df-radial-halo" aria-hidden="true"><i></i><i></i><i></i></div><div data-radial-options></div><button type="button" class="df-radial-center" data-radial-click="root" aria-label="Añadir alimento" aria-expanded="false">+</button></div><div class="dino-sr-only" role="status" data-radial-result></div></div>';
 }
 const dinoRadialLabels={root:'Categorías',drink:'Bebida',dessert:'Postre y lácteos',fruit:'Fruta',tupper:'Táper',plain:'Solo proteína',mixed:'Proteína y verdura',other:'Otros táperes'};
 const dinoRadialIcons={drink:'🥛',dessert:'🍮',fruit:'🌿',tupper:'🍱',plain:'🍗',mixed:'🥦',other:'🍱'};
@@ -1534,7 +1531,9 @@ function dinoRadialOptions(stage,level){
  return rows.map(({key,label,icon,count,ref},i)=>{
   const a=(-90+i*360/rows.length)*Math.PI/180;
   const x=(50+34*Math.cos(a)).toFixed(2),y=(50+34*Math.sin(a)).toFixed(2);
-  return '<button type="button" class="df-radial-option" data-radial-click="'+key+'" data-ref="'+htmlSafe(ref||'')+'" data-icon="'+htmlSafe(icon||'')+'" aria-label="'+htmlSafe([label,count].filter(Boolean).join(', '))+'" style="--i:'+i+';--df-x:'+x+'%;--df-y:'+y+'%;--df-gajo:'+(dinoRadialTint[key]||dinoRadialTint[level]||'#98f0bd')+'"><svg viewBox="0 0 260 260" aria-hidden="true"><path d="'+dinoRadialGajo(i,rows.length)+'"/></svg><span class="df-radial-label"><i aria-hidden="true">'+htmlSafe(icon||'')+'</i><b>'+htmlSafe(label)+'</b>'+(count?'<small>'+htmlSafe(count)+'</small>':'')+'</span></button>';
+  const facet='df-radial-facet-'+i;
+  const sheen='<defs><radialGradient id="'+facet+'" cx="'+x+'%" cy="'+y+'%" r="58%"><stop class="df-radial-facet-light"/><stop offset=".56" class="df-radial-facet-mid"/><stop offset="1" class="df-radial-facet-dark"/></radialGradient></defs>';
+  return '<button type="button" class="df-radial-option" data-radial-click="'+key+'" data-ref="'+htmlSafe(ref||'')+'" data-icon="'+htmlSafe(icon||'')+'" aria-label="'+htmlSafe([label,count].filter(Boolean).join(', '))+'" style="--i:'+i+';--df-x:'+x+'%;--df-y:'+y+'%;--df-facet:url(#'+facet+');--df-gajo:'+(dinoRadialTint[key]||dinoRadialTint[level]||'#98f0bd')+'"><svg viewBox="0 0 260 260" aria-hidden="true">'+sheen+'<path d="'+dinoRadialGajo(i,rows.length)+'"/></svg><span class="df-radial-label"><i aria-hidden="true">'+htmlSafe(icon||'')+'</i><b>'+htmlSafe(label)+'</b>'+(count?'<small>'+htmlSafe(count)+'</small>':'')+'</span></button>';
  }).join('');
 }
 
@@ -1580,12 +1579,17 @@ function dinoRadialMove(card,key,direction,from){
   dinoRadialWave(stage,'in');
   let leave;
   if(opening){
-   center.animate([{transform:'translate(-50%,-50%) scale(1)',opacity:1},{transform:'translate(-50%,-50%) scale(.78)',opacity:.7},{transform:'translate(-50%,-50%) scale(1)',opacity:1}],{duration:350,easing:'ease-in-out'});
+   center.textContent='';
+   leave=center.animate([{transform:'translate(-50%,-50%) scale(1)',opacity:1},{transform:'translate(-50%,-50%) scale(.66)',opacity:0}],{duration:150,easing:'ease-in',fill:'forwards'});
   }else if(opts.childElementCount){
    leave=opts.animate([{transform:'scale(1)',opacity:1},{transform:'scale(.72)',opacity:0}],{duration:230,easing:'ease-in-out',fill:'forwards'});
    leave.onfinish=()=>{opts.replaceChildren();leave.cancel();};
   }
-  setTimeout(()=>{if(leave){leave.onfinish=null;leave.cancel();}apply(false);},365);
+  setTimeout(()=>{
+   if(leave){leave.onfinish=null;leave.cancel();}
+   apply(false);
+   if(opening&&card.isConnected)center.animate([{transform:'translate(-50%,-50%) scale(.78)',opacity:0},{transform:'translate(-50%,-50%) scale(1)',opacity:1}],{duration:245,easing:'cubic-bezier(.13,.74,.28,1)'});
+  },315);
   return;
  }
  const target=opts.childElementCount?opts:center, isCenter=target===center;
@@ -1595,7 +1599,7 @@ function dinoRadialMove(card,key,direction,from){
 }
 document.addEventListener('click',event=>{
  const button=event.target.closest?.('[data-radial-click]'),card=button?.closest('.df-radial-live');
- if(!card||button.getAttribute('aria-disabled')==='true')return;
+ if(!card||card.hasAttribute('inert')||button.getAttribute('aria-disabled')==='true')return;
  const key=button.dataset.radialClick, result=card.querySelector('[data-radial-result]'), center=card.querySelector('.df-radial-center');
  const stage=card.querySelector('[data-radial-stage]'), opts=card.querySelector('[data-radial-options]');
  if(stage.dataset.transition==='running')return;
