@@ -160,7 +160,10 @@ async function checkDiary(){
  assert.equal(run("DinoPantry.stock('mercadona-3819').qty"),604,'rendering preserves received stock');
  assert.doesNotMatch(content(),/data-action="add-pantry-food" data-id="activia-cereales"/,'existing recipe does not duplicate the product');
  await click({action:'add-pantry-food',id:'mercadona-3819'});
- assert.match(el('#modalMount').innerHTML,/data-food-id="mercadona-3819"[^>]*value="201.333"/);
+ assert.equal(el('#modalMount').hidden,true,'fruit adds without a modal');
+ assert.equal(run("state.logs.at(-1).parts[0].qty"),201.333,'fruit adds one recorded piece');
+ assert.equal(run("DinoPantry.stock('mercadona-3819').qty"),402.667);
+ run('state.logs.pop()');
  const eatBanana=qty=>run(`saveFoodForm({dataset:{pantryFoodId:'mercadona-3819'},values:{date:'2026-11-23'},
   querySelectorAll:()=>[{value:${qty},dataset:{foodId:'mercadona-3819'}}]})`);
  assert.throws(()=>eatBanana(605),/No hay existencias/);
@@ -219,7 +222,7 @@ async function checkDiary(){
  const drinks=content().split('food-group-drinks')[1];
  assert.match(drinks,/<h3>Bebidas<\/h3>[\s\S]*?data-recipe="cacaolat"[\s\S]*?≈ 133 kcal[\s\S]*?Vaso de Cacaolat 0% · 250 ml<\/strong>/);
  const beforeGlass=run('state.logs.length');
- const openGlass=()=>click({action:'add-food',recipe:'cacaolat'});
+ const openGlass=()=>click({action:'adjust-quick-drink',recipe:'cacaolat'});
  const plus=()=>click({action:'drink-more'});
  const minus=()=>click({action:'drink-less'});
  const drink=()=>click({action:'drink-drink'});
@@ -254,6 +257,9 @@ async function checkDiary(){
  assert.equal(run('DinoPantry.stock("cacaolat-0").qty'),50,'saving a 150 ml glass debits selected amount');
  assert.equal(run('state.logs.at(-1).parts[0].qty'),150);
  assert.equal(hasRecipe('cacaolat'),true,'the last 50 ml remains available');
+ await click({action:'add-food',recipe:'cacaolat'});
+ assert.equal(run('state.logs.length'),beforeGlass+2,'short stock does not register a full glass');
+ assert.equal(el('#modalMount').hidden,true,'a short serving does not open a dialog automatically');
  await openGlass();for(let i=0;i<4;i++)await minus();await drink();
  assert.equal(hasRecipe('cacaolat'),false,'zero stock removes the shortcut');
  refresh(`DinoPantry.recount('burger-chicken',4);
@@ -275,6 +281,16 @@ async function checkDiary(){
  assert.equal(addFx.hidden,false);
  await click({action:'add-food',recipe:'coffee'});
  assert.equal(run('state.logs.length'),coffeeCount+1,'out of stock cannot add another coffee');
+ refresh("DinoPantry.recount('cheese',2);DinoPantry.recount('flan',2);DinoPantry.recount('activia-cereales',2);DinoPantry.recount('cacaolat-0',300)");
+ for(const recipe of ['cheese','flan','activia','cacaolat']){
+  const count=run('state.logs.length');
+  await click({action:'add-food',recipe});
+  assert.equal(run('state.logs.length'),count+1,recipe+' registers exactly once');
+  assert.equal(el('#modalMount').hidden,true,recipe+' opens no dialog');
+  assert.match(addFx.innerHTML,/food-add-center/);
+ }
+ assert.equal(run('state.logs.at(-1).parts[0].qty'),250);
+ assert.equal(run("DinoPantry.stock('cacaolat-0').qty"),50);
  await click({action:'pantry2-eat-tupper',id:burgerId,date:'2026-11-23'});
  assert.match(addFx.innerHTML,/Añadido: 2 hamburguesas de pollo/);
  assert.match(addFx.innerHTML,/🍔/);
