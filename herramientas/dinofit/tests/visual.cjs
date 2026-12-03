@@ -59,6 +59,42 @@ async function main(){
   let measured=await measure();
   assert.equal(measured.tabs,4,'four sections');
   assert.equal(measured.selectedTab,'weight','weight selected by default');
+  assert.equal(await page.locator('#content h1').innerText(),'Mi día');
+  assert.equal(await page.locator('#privatePage').getByText(/guardado en tu cuenta/i).count(),0);
+  for(const w of name==='iphone'?[320,width]:[width]){
+   await page.setViewportSize({width:w,height});
+   const header=await page.locator('.topbar').evaluate(el=>{
+    const calendar=el.querySelector('#calendarBar').getBoundingClientRect(),sync=el.querySelector('.dino-sync').getBoundingClientRect();
+    const toggle=el.querySelector('#sidebarToggle').getBoundingClientRect();
+    return {fits:toggle.right<=calendar.left&&calendar.right<=sync.left&&sync.right<=innerWidth,
+     inline:Math.abs(calendar.top+calendar.height/2-sync.top-sync.height/2)<2};
+   });
+   assert.ok(header.fits&&header.inline,'date, sync and navigation fit on one row at '+w);
+  }
+  await page.setViewportSize({width,height});
+  await page.getByRole('button',{name:'Ocultar navegación'}).click();
+  assert.ok(!(await page.locator('#dinoSidebar').isVisible()),'sidebar can be hidden');
+  assert.equal(await page.getByRole('button',{name:'Mostrar navegación'}).getAttribute('aria-expanded'),'false');
+  await page.getByRole('button',{name:'Mostrar navegación'}).click();
+  assert.ok(await page.locator('#dinoSidebar').isVisible(),'sidebar can be restored');
+  await page.evaluate(()=>{
+   window.restoreDinoFrom=db.from;
+   revision=20;
+   db.from=()=>({select:()=>({eq:()=>({maybeSingle:async()=>{
+    await new Promise(resolve=>setTimeout(resolve,240));
+    return {data:{document:structuredClone(state),revision:21},error:null};
+   }})})});
+  });
+  const sync=page.locator('.dino-sync');
+  await sync.click();
+  await page.waitForFunction(()=>document.querySelector('.dino-sync').dataset.syncState==='busy');
+  assert.match(await sync.innerText(),/Sincronizando/);
+  await page.waitForFunction(()=>document.querySelector('.dino-sync').dataset.syncState==='success');
+  assert.equal(await sync.innerText(),'Sincronizado');
+  assert.equal(await page.evaluate(()=>revision),21,'sync actually fetches the latest remote revision');
+  await page.waitForFunction(()=>document.querySelector('.dino-sync').dataset.syncState==='idle');
+  assert.equal(await sync.innerText(),'Sincronizar');
+  await page.evaluate(()=>{db.from=window.restoreDinoFrom;delete window.restoreDinoFrom;});
   assert.ok(measured.charts>=1,'weight chart visible');
   assert.ok(measured.horizontalOverflow<=3,'weight horizontal overflow: '+JSON.stringify(measured));
   const tabGeometry=()=>page.locator('.dashboard-tabs').evaluate(list=>{
@@ -244,6 +280,14 @@ async function main(){
   assert.equal(await page.locator('.food-record-card [data-action=edit-food]').count(),6,'one editable item for each meal log');
   assert.equal(await page.locator('button[data-action="diary-details"][data-id="Desayuno"]').count(),1,'breakfast in meal clock');
   assert.equal(await page.locator('.food-record-card.tone-lunch').count(),2,'lunch has two food cards');
+  const tileLayout=await page.locator('.food-record-card.tone-lunch').evaluateAll(cards=>cards.map(card=>{
+   const tile=card.getBoundingClientRect(),icon=card.querySelector('.food-card-art').getBoundingClientRect(),
+    heading=card.querySelector('h3').getBoundingClientRect(),button=card.querySelector('.food-delete-button').getBoundingClientRect();
+   return {top:tile.top,width:tile.width,height:tile.height,iconBeside:Math.abs(icon.top-heading.top)<4&&icon.right<=heading.left,
+    actionsFit:button.right<=tile.right-2};
+  }));
+  assert.ok(Math.abs(tileLayout[0].top-tileLayout[1].top)<2,'two diary tiles share the row');
+  assert.ok(tileLayout.every(x=>x.iconBeside&&x.actionsFit&&x.width<230&&x.height<125),'icon, details and actions fit in compact tiles: '+JSON.stringify(tileLayout));
   assert.ok((await page.locator('.nutrition-overview').innerText()).includes('825'),'daily calories preserved');
   const art=await page.evaluate(()=>({
    icons:document.querySelector('.food-record-card.tone-lunch .food-picture-icons')?.innerText,
@@ -322,7 +366,7 @@ async function main(){
   assert.equal(await page.locator('#globalDate').inputValue(),'2026-04-18');
   assert.equal(await page.locator('.food-record-card').count(),6);
   await page.locator('[data-action=date-prev]').click();
-  assert.match(await page.locator('#content h1').innerText(),/17 abr/);
+  assert.match(await page.locator('#calendarBar .date-info strong').innerText(),/17 abr/);
   await page.locator('[data-action=dashboard-tab][data-tab=weight]').click();
   await page.locator('[data-action=weight-new]').first().click();
   assert.ok(await page.locator('#weightForm').isVisible());

@@ -415,7 +415,8 @@ async function actionHandler(event){
     }});
     break;
    }
-   case 'save':await persistNow()?toast('Sincronizado.'):toast('No se pudo sincronizar.');break;
+   case 'save':await syncDinoAccount();break;
+   case 'toggle-sidebar':toggleDinoSidebar();break;
    case 'import-paste':await importFromText();break;
    case 'export':exportJSON();break;
    case 'logout':await logout();break;

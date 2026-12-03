@@ -3,10 +3,25 @@ function renderCalendar(){
  const el=$('#calendarBar');if(!el)return;
  const today=isoToday(),isNow=selectedDate===today;
  el.innerHTML='<button class="arrow" data-action="date-prev" type="button" aria-label="Día anterior">‹</button>'+
-  '<span class="date-info"><strong>'+htmlSafe(readableDate(selectedDate))+'</strong><small>'+(isNow?'Hoy':'Fecha seleccionada')+'</small></span>'+
-  '<input type="date" id="globalDate" aria-label="Elegir día" value="'+htmlSafe(selectedDate)+'">'+
+  '<label class="date-info"><strong aria-hidden="true">'+htmlSafe(readableDate(selectedDate))+'</strong>'+
+  '<input type="date" id="globalDate" aria-label="Elegir día" value="'+htmlSafe(selectedDate)+'"></label>'+
   '<button class="arrow" data-action="date-next" type="button" aria-label="Día siguiente">›</button>'+
-  '<button class="today" data-action="date-today" type="button">Hoy</button>';
+  (!isNow?'<button class="today" data-action="date-today" type="button">Hoy</button>':'');
+}
+function syncSidebarUI(){
+ const sidebar=$('#dinoSidebar'),toggle=$('#sidebarToggle'),page=$('#privatePage');
+ if(!sidebar||!toggle||!page)return;
+ const label=sidebarCollapsed?'Mostrar navegación':'Ocultar navegación';
+ sidebar.hidden=sidebarCollapsed;
+ page.classList.toggle('dino-sidebar-closed',sidebarCollapsed);
+ toggle.setAttribute('aria-expanded',String(!sidebarCollapsed));
+ toggle.setAttribute('aria-label',label);
+ toggle.title=label;
+}
+function toggleDinoSidebar(){
+ sidebarCollapsed=!sidebarCollapsed;
+ try{localStorage.setItem('dino-sidebar-collapsed',String(sidebarCollapsed))}catch{}
+ syncSidebarUI();
 }
 function timeLine(){
  const values=weightsUntil().filter(w=>w.date>=trackingStart());
@@ -447,8 +462,7 @@ function foodSummary(entries,complete){
   foodDiaryDetails()+'</div>';
 }
 function currentDay(){
- let out='<div class="view-head"><h1>Tu día · '+htmlSafe(readableDate(selectedDate))+'</h1></div>';
- if(selectedDate!==isoToday())out+='<div class="historical-day-note" role="status"><span>Estás consultando el <strong>'+htmlSafe(readableDate(selectedDate))+'</strong>, no el día de hoy. Las comidas no se trasladan de una fecha a otra.</span><button type="button" class="click sm" data-action="date-today">Ir a hoy · '+htmlSafe(shortDate(isoToday()))+'</button></div>';
+ let out='<h1 class="dino-sr-only">Mi día</h1>';
  if(notice)out+='<div class="notice section-gap">'+htmlSafe(notice)+'</div>';
  out+=dashboardCards()+'<div id="dashboard-panel" role="tabpanel" aria-labelledby="dashboard-tab-'+dashboardArea+'" class="dashboard-panel">';
  if(dashboardArea==='composition')out+=metricGrid();
@@ -482,7 +496,7 @@ function quickFoods(groups=[]){
 function foodPartsCaption(entry){
  const parts=Array.isArray(entry.parts)?entry.parts:[];
  if(!parts.length)return 'Registro personalizado';
- if(parts.length>=3)return parts.length+' ingredientes registrados · toca la tarjeta para verlos';
+ if(parts.length>=3)return parts.length+' ingredientes';
  return parts.map(part=>{
   const f=food(part.foodId),name=f?.name||part.foodId;
   const unit=f?.unit==='g'?'g':f?.unit==='ml'?'ml':'ud';
@@ -567,7 +581,7 @@ function currentSettings(){
 }
 function render(animateDiary=false){
  if(!state||!account)return;
- renderCalendar();setSaveUI();
+ renderCalendar();setSaveUI();syncSidebarUI();
  for(const b of $$('button[data-view]'))b.classList.toggle('selected',b.dataset.view===activeView);
  const content=$('#content');if(!content)return;
  // Updating the calendar or sync status must not destroy an open purchase draft.

@@ -171,7 +171,7 @@ assert.equal(run('refreshCalendarDay("2026-11-21")'),true);
 assert.equal(run('selectedDate'),'2026-11-19','manual history selection is preserved');
 run('selectCalendarDay("2026-11-20",false)');
 assert.equal(run('dayLogs().length'),1,'the previous date remains accessible');
-assert.ok(run('currentDay()').includes('Estás consultando el'),'historical viewing is explicitly labeled');
+assert.ok(!run('currentDay()').includes('historical-day-note'),'the calendar is the only dedicated date indicator');
 assert.equal(run('JSON.stringify(state.logs)'),snapshot,'date navigation leaves stored logs unchanged');
 
 // Despensa: mantiene las comidas originales y nunca toma stock historico como cantidad disponible.
