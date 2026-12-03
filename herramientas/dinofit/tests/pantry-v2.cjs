@@ -263,6 +263,22 @@ async function checkDiary(){
  const card=content().split('data-id="'+burgerId+'"')[1].split('</button>')[0];
  assert.match(card,/<span class="quick-kcal">≈ 287 kcal<\/span>/,'per-tupper calories include both burgers and the vegetables');
  assert.match(card,/<span class="quick-copy"><strong>2 hamburguesas de pollo \+ verduras<\/strong><small class="quick-availability">1 disponible<\/small><\/span>/,'show the complete food name once and only availability below');
+ const addFx=el('#food-add-sparkle');
+ ctx.document.createElement=()=>addFx;ctx.document.body.append=()=>{};
+ refresh("DinoPantry.recount('coffee',1);DinoPantry.recount('milk',120)");
+ const coffeeCount=run('state.logs.length');
+ await click({action:'add-food',recipe:'coffee'});
+ assert.equal(el('#modalMount').hidden,true,'standard coffee opens no dialog');
+ assert.equal(run('state.logs.length'),coffeeCount+1,'coffee is logged from the tap');
+ assert.equal(run("state.logs.at(-1).parts.map(p=>p.foodId+':'+p.qty).join(',')"),'coffee:1,milk:120');
+ assert.match(addFx.innerHTML,/Añadido: Café con leche desnatada/);
+ assert.equal(addFx.hidden,false);
+ await click({action:'add-food',recipe:'coffee'});
+ assert.equal(run('state.logs.length'),coffeeCount+1,'out of stock cannot add another coffee');
+ await click({action:'pantry2-eat-tupper',id:burgerId,date:'2026-11-23'});
+ assert.match(addFx.innerHTML,/Añadido: 2 hamburguesas de pollo/);
+ assert.match(addFx.innerHTML,/🍔/);
+ delete ctx.document.createElement;delete ctx.document.body.append;
  console.log('PASS DinoFit pantry: diary, stock-only shortcuts, grouping, depletion, restock and compatible edits');
 }
 

@@ -420,7 +420,8 @@ function pantry2EatUnit(id,date=isoToday()){
  const f=food(id);if(!f||f.unit!=='ud')throw Error('Selecciona la cantidad consumida.');
  const bal=pantry2Stock(id);if(bal.known&&bal.qty<1)throw Error('No quedan existencias verificadas.');
  const parts=[makePart(id,1)];
- state.logs.push({id:uid(),date,meal:inferFoodMeal(date,parts),title:f.name,parts,note:'Desde Despensa'});
+ const log={id:uid(),date,meal:inferFoodMeal(date,parts),title:f.name,parts,note:'Desde Despensa'};
+ state.logs.push(log);return log;
 }
 function pantry2SummaryQty(id,b){
  if(!b.known)return b.received>0?'Pendiente de contar · +'+pantryQty(b.received,pantry2Unit(id)):'Sin contar';
@@ -605,14 +606,14 @@ function pantry2Action(button){
   case 'pantry2-eat':{
    const f=food(id);
    if(drinkStockUnitsPerMl(f)||pantry2Unit(id)!=='ud'){openPantryConsume(id,button);return true}
-   pantry2EatUnit(id);changed('Consumo añadido al diario.');return true;
+   const log=pantry2EatUnit(id);changed();showFoodAdded(log);return true;
   }
   case 'pantry2-eat-tupper':{
    const date=button.dataset.date;
    if(date&&!pantry2DiaryTuppers(date).some(t=>t.id===id))throw Error('Tupper no disponible para esta fecha.');
-   pantry2EatTupper(id,date||isoToday());
+   const log=pantry2EatTupper(id,date||isoToday());
    if(date)selectCalendarDay(date,false);
-   changed('Tupper registrado en el diario.');return true;
+   changed();showFoodAdded(log);return true;
   }
   case 'pantry2-delete-tupper':{
    if(!confirm('¿Eliminar este tupper? Se devolverán sus ingredientes al inventario si estaba preparado.'))return true;
