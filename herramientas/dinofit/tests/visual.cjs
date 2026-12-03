@@ -184,7 +184,20 @@ async function main(){
   await page.getByRole('button',{name:'Usar la báscula'}).click();
   assert.equal(await page.evaluate(()=>state.profile.diaryReferenceKcal),null);
   for(const name of ['macros','energy','clock'])assert.ok(await page.locator('.diary-chart-'+name).isVisible());
-  await page.locator('[data-action="diary-details"][data-id="all"]').click();
+  if(name==='desktop'){
+   const horizontal=await page.evaluate(()=>{
+    const donut=document.querySelector('.diary-donut').getBoundingClientRect();
+    const legend=document.querySelector('.diary-macro-copy').getBoundingClientRect();
+    return legend.left>=donut.right;
+   });
+   assert.equal(horizontal,true,'macro legend sits to the right of the donut');
+   await page.locator('.diary-macro-legend .diary-macro-violet').hover();
+   await page.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.diary-donut-segments .diary-macro-violet')).strokeWidth)>12);
+  }
+  await page.getByRole('button',{name:'Detalle nutricional'}).click();
+  assert.ok(await page.locator('.diary-expand-left>#diary-details-panel').isVisible(),'nutrition opens from its left card');
+  await page.getByRole('button',{name:'Ver diario completo'}).click();
+  assert.ok(await page.locator('.diary-expand-right>#diary-details-panel').isVisible(),'diary opens from its right card');
   assert.equal(await page.locator('.food-record-card').count(),6,'six food cards after opening records');
   assert.equal(await page.locator('.plate-gallery').count(),0,'duplicate gallery must not render');
   assert.equal(await page.locator('.nutrition-overview').count(),1,'one panel contains summary and food diary');
@@ -211,13 +224,19 @@ async function main(){
    const track=rect('.diary-ring-track'),segment=rect('.diary-donut-segments circle');
    const clock=rect('.diary-meal-clock'),quarter=rect('.diary-quadrant');
    const title=rect('.diary-summary-title h2'),complete=rect('.diary-summary-title .diary-complete');
+   const gauge=rect('.diary-gauge-track'),readout=rect('.diary-gauge-readout');
+   const pencil=rect('.diary-reference-edit'),head=rect('.diary-chart-energy .diary-chart-head');
    return {aligned:!segment||(Math.abs(track.x-segment.x)<2&&Math.abs(track.y-segment.y)<2),
      filled:quarter.width>clock.width*.45&&quarter.height>clock.height*.45,
-     header:complete.x>=title.right&&Math.abs((complete.top+complete.bottom-title.top-title.bottom)/2)<3};
+     header:complete.x>=title.right&&Math.abs((complete.top+complete.bottom-title.top-title.bottom)/2)<3,
+     separated:readout.top>=gauge.bottom-1,
+     pencil:pencil.right<=head.right+1&&pencil.top>=head.top-1&&pencil.bottom<=head.bottom+1};
   });
   assert.equal(chartGeometry.aligned,true,'colored segments are concentric');
   assert.equal(chartGeometry.filled,true,'clock quarters fill the circle');
   assert.equal(chartGeometry.header,true,'day complete is aligned to the right of the title');
+  assert.equal(chartGeometry.separated,true,'numbers do not overlap the gauge path');
+  assert.equal(chartGeometry.pencil,true,'the edit control stays inside the gauge heading');
   await page.screenshot({path:path.join(dir,name+'-nutrition.png'),fullPage:true});
   await page.locator('.food-record-card [data-action=edit-food]').first().click();
   assert.ok(await page.locator('#foodForm').isVisible(),'existing meal opens editable without losing it');

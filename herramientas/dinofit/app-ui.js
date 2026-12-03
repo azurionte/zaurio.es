@@ -280,6 +280,14 @@ const diaryMeals=[
 function diaryDetailButton(id,label){
  return '<button type="button" class="diary-detail-btn" data-action="diary-details" data-id="'+htmlSafe(id)+'" aria-controls="diary-details-panel" aria-expanded="'+(diaryDetails===id)+'">'+htmlSafe(label)+'</button>';
 }
+function diaryChartHead(title,actions){
+ return '<div class="diary-chart-head"><h3>'+htmlSafe(title)+'</h3>'+actions+'</div>';
+}
+function diaryEye(id,label){
+ const expanded=diaryDetails===id;
+ return '<button type="button" class="diary-icon-button diary-eye" data-action="diary-details" data-id="'+htmlSafe(id)+'" aria-label="'+htmlSafe(label)+'" title="'+htmlSafe(label)+'" aria-controls="diary-details-panel" aria-expanded="'+expanded+'">'+
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.7-6.5 10-6.5 10 6.5 10 6.5-3.7 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/></svg></button>';
+}
 function diaryMacroChart(entries){
  const parts=entries.flatMap(e=>e.parts||[]),extra=entries.filter(e=>!(e.parts||[]).length).length;
  const summary=new Map(dfNutritionSummary(parts,extra).map(item=>[item.key,item]));
@@ -293,12 +301,13 @@ function diaryMacroChart(entries){
   return '<circle class="diary-macro-'+m.tone+'" cx="52" cy="52" r="39" pathLength="100" fill="none" stroke-dasharray="'+share.toFixed(5)+' '+(100-share).toFixed(5)+'" stroke-dashoffset="'+(-start).toFixed(5)+'"/>';
  }).join('');
  const caption=partial?'Datos parciales':grams>0?'Reparto en gramos':entries.length?'Sin datos de macros':'Sin alimentos';
- return '<article class="diary-chart diary-chart-macros"><h3>Macronutrientes</h3>'+
-  '<div class="diary-plot diary-donut"><svg viewBox="0 0 104 104" aria-hidden="true"><circle class="diary-ring-track" cx="52" cy="52" r="39"/>'+
+ return '<article class="diary-chart diary-chart-macros'+(diaryDetails==='nutrition'?' diary-card-open':'')+'">'+
+  diaryChartHead('Macronutrientes',diaryEye('nutrition','Detalle nutricional'))+
+  '<div class="diary-macro-body"><div class="diary-plot diary-donut"><svg viewBox="0 0 104 104" aria-hidden="true"><circle class="diary-ring-track" cx="52" cy="52" r="39"/>'+
   '<g class="diary-donut-segments" transform="rotate(-90 52 52)">'+segments+'</g></svg><span class="diary-donut-caption">Macros</span></div>'+
-  '<span class="diary-chart-caption">'+caption+'</span><ul class="diary-macro-legend">'+macros.map(m=>'<li class="diary-macro-'+m.tone+'"><i aria-hidden="true"></i><span>'+m.label+'</span><b>'+
+  '<div class="diary-macro-copy"><ul class="diary-macro-legend">'+macros.map(m=>'<li class="diary-macro-'+m.tone+'" tabindex="0"><i aria-hidden="true"></i><span>'+m.label+'</span><b>'+
    (m.total==null?'—':htmlSafe(locale(m.total,1)+' g'))+'</b></li>').join('')+'</ul>'+
-  diaryDetailButton('nutrition','Detalle nutricional')+'</article>';
+  '<span class="diary-chart-caption">'+caption+'</span></div></div></article>';
 }
 function diaryBasalReading(){
  return weightsUntil().filter(w=>Number.isFinite(w.bmr)&&w.bmr>0).at(-1);
@@ -308,46 +317,45 @@ function diaryEnergyChart(total){
  const reference=validDiaryReference(custom)?custom:reading?.bmr;
  const tracked=Number.isFinite(reference)&&reference>0;
  const pct=tracked?clamp(total/reference*100,0,100):0;
- const arc='M 10 54 A 44 44 0 0 1 98 54';
- const label=locale(total,0)+' kcal registradas'+(tracked?' de '+locale(reference,0)+' kcal de referencia diaria':'');
- return '<article class="diary-chart diary-chart-energy"><div class="diary-energy-heading"><h3>Calorías</h3>'+
-  '<button class="diary-reference-edit" type="button" aria-label="Editar referencia diaria" title="Editar referencia diaria" data-action="diary-reference-edit">✎</button></div>'+
-  '<div class="diary-plot diary-gauge" role="img" aria-label="'+htmlSafe(label)+'"><svg viewBox="0 0 108 70" aria-hidden="true">'+
-   '<defs><linearGradient id="diary-energy-spectrum"><stop stop-color="#59e6ab"/><stop offset=".48" stop-color="#c5e977"/><stop offset=".72" stop-color="#ffc16b"/><stop offset="1" stop-color="#ff707a"/></linearGradient></defs>'+
-   '<path class="diary-gauge-track" d="'+arc+'"/>'+(pct>0?'<path class="diary-gauge-fill" style="--diary-gauge-progress:'+pct.toFixed(3)+'" pathLength="100" stroke="url(#diary-energy-spectrum)" d="'+arc+'"/>':'')+
-   '</svg><span><strong>'+locale(total,0)+'</strong><small>kcal registradas</small></span></div>'+
-   (tracked?'<div class="diary-gauge-scale"><span>0</span><span>'+locale(reference,0)+'</span></div>'+
-    '<span class="diary-chart-caption">Referencia diaria'+(total>reference?' · <b>+'+locale(total-reference,0)+' kcal</b>':'')+'</span>'
-    :'<span class="diary-chart-caption">Sin referencia diaria</span>')+
-   '</article>';
+ const progress=pct.toFixed(3);
+ const arc='M 13 83 A 65 65 0 0 1 143 83';
+ const label=locale(total,0)+' kcal registradas'+(tracked?' de '+locale(reference,0)+' kcal de referencia diaria':' · sin referencia diaria');
+ const pencil='<button class="diary-reference-edit" type="button" aria-label="Editar referencia diaria" title="Editar referencia diaria" data-action="diary-reference-edit">✎</button>';
+ return '<article class="diary-chart diary-chart-energy">'+diaryChartHead('Calorías',pencil)+
+  '<div class="diary-plot diary-gauge" role="img" aria-label="'+htmlSafe(label)+'"><svg viewBox="0 10 156 82" aria-hidden="true">'+
+   '<defs><linearGradient id="diary-energy-spectrum"><stop stop-color="#59e6ab"/><stop offset=".48" stop-color="#c5e977"/><stop offset=".72" stop-color="#ffc16b"/><stop offset="1" stop-color="#ff707a"/></linearGradient>'+
+   (pct>0?'<mask id="diary-energy-flow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="156" height="96">'+
+    '<path d="'+arc+'" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="'+progress+' 100"/></mask>':'')+'</defs>'+
+   '<path class="diary-gauge-track" d="'+arc+'"/>'+(pct>0?'<path class="diary-gauge-fill" style="--diary-gauge-progress:'+progress+'" pathLength="100" stroke="url(#diary-energy-spectrum)" d="'+arc+'"/>'+
+    '<path class="diary-gauge-flow" mask="url(#diary-energy-flow-mask)" pathLength="100" d="'+arc+'"/>':'')+
+   '</svg><div class="diary-gauge-scale" aria-hidden="true"><span>0</span><span>'+(tracked?locale(reference,0):'—')+'</span></div>'+
+   '<span class="diary-gauge-readout" aria-hidden="true"><strong>'+locale(total,0)+'</strong><small>kcal registradas</small></span></div>'+
+   (tracked&&total>reference?'<span class="diary-gauge-overflow">+'+locale(total-reference,0)+' kcal</span>':'')+'</article>';
 }
 function diaryMealClock(entries){
- const count=diaryMeals.filter(k=>entries.some(e=>e.meal===k.id)).length;
- const others=entries.filter(e=>!diaryMeals.some(k=>k.id===e.meal)).length;
- const caption=count?count+' de 4 con registros':others?'':'Sin registros';
- const otherLabel=others?(others===1?'1 registro en Otros':others+' registros en Otros'):'';
- return '<article class="diary-chart diary-chart-clock"><h3>Reloj de comidas</h3><div class="diary-plot diary-meal-clock" role="group" aria-label="Registros por momento del día">'+
+ return '<article class="diary-chart diary-chart-clock'+(diaryDetails&&diaryDetails!=='nutrition'?' diary-card-open':'')+'">'+diaryChartHead('Reloj de comidas',diaryEye('all','Ver diario completo'))+
+  '<div class="diary-plot diary-meal-clock" role="group" aria-label="Registros por momento del día">'+
   diaryMeals.map(meal=>{
    const n=entries.filter(e=>e.meal===meal.id).length,reading=n?n+(n===1?' registro':' registros'):'Sin registrar';
    return '<button type="button" class="diary-quadrant diary-'+meal.tone+(n?' is-logged':'')+'" data-action="diary-details" data-id="'+meal.id+'" aria-controls="diary-details-panel" aria-expanded="'+(diaryDetails===meal.id)+'" aria-label="'+meal.label+': '+reading+'">'+
-    '<span class="diary-time-icon" aria-hidden="true">'+meal.icon+'</span><span class="diary-time-face" aria-hidden="true">'+meal.face+'</span><small>'+meal.label+'</small><b aria-hidden="true">'+(n?'✓ '+n:'–')+'</b></button>';
-  }).join('')+'</div><span class="diary-chart-caption">'+[caption,otherLabel].filter(Boolean).join(' · ')+'</span>'+
-  diaryDetailButton('all','Ver diario completo')+'</article>';
+    '<span class="diary-time-icon" aria-hidden="true">'+meal.icon+'</span><small>'+meal.label+'</small><b aria-hidden="true">'+(n?'✓ '+n:'–')+'</b></button>';
+  }).join('')+'</div></article>';
 }
 function foodSummary(entries,complete){
  const total=entries.reduce((sum,l)=>sum+logTotal(l.parts||[]),0);
- return '<div class="diary-summary-head"><span class="eyebrow">TU ALIMENTACIÓN</span><div class="diary-summary-title"><h2>Resumen del día</h2>'+
+ return '<div class="diary-summary-head"><div class="diary-summary-title"><h2>Resumen del día</h2>'+
   '<label class="checkrow completed-toggle diary-complete"><input type="checkbox" id="dayComplete" '+(complete?'checked':'')+'>Día completo</label></div></div>'+
-  '<div class="diary-chart-grid">'+diaryMacroChart(entries)+diaryEnergyChart(total)+diaryMealClock(entries)+'</div>';
+  '<div class="diary-chart-grid'+(diaryDetails==='nutrition'?' diary-expand-left':diaryDetails?' diary-expand-right':'')+'">'+
+  diaryMacroChart(entries)+diaryEnergyChart(total)+diaryMealClock(entries)+foodDiaryDetails()+'</div>';
 }
 function currentDay(){
- let out='<div class="view-head"><span class="eyebrow">TU SEGUIMIENTO</span><h1>Tu día · '+htmlSafe(readableDate(selectedDate))+'</h1><p>Elige una fecha y utiliza las tarjetas para cambiar de área.</p></div>';
+ let out='<div class="view-head"><h1>Tu día · '+htmlSafe(readableDate(selectedDate))+'</h1></div>';
  if(selectedDate!==isoToday())out+='<div class="historical-day-note" role="status"><span>Estás consultando el <strong>'+htmlSafe(readableDate(selectedDate))+'</strong>, no el día de hoy. Las comidas no se trasladan de una fecha a otra.</span><button type="button" class="click sm" data-action="date-today">Ir a hoy · '+htmlSafe(shortDate(isoToday()))+'</button></div>';
  if(notice)out+='<div class="notice section-gap">'+htmlSafe(notice)+'</div>';
  out+=dashboardCards()+'<div id="dashboard-panel" role="tabpanel" aria-labelledby="dashboard-tab-'+dashboardArea+'" class="dashboard-panel">';
  if(dashboardArea==='composition')out+=metricGrid();
  else if(dashboardArea==='goal')out+=goalDashboard()+dayRecords('activity');
- else if(dashboardArea==='nutrition')out+=dayRecords('food')+quickFoods()+foodDiaryDetails();
+ else if(dashboardArea==='nutrition')out+=dayRecords('food')+quickFoods();
  else out+='<div class="section-head quick-weights"><div><h2>Pesadas y proyección</h2><p>Tu evolución medida, con acceso a los modelos de seguimiento.</p></div><button type="button" class="click sm" data-action="weight-new">+ Registrar peso</button></div>'+weightGraph();
  return out+'</div>';
 }
@@ -367,7 +375,7 @@ function quickFoods(groups=[]){
    (kcal?'<span class="quick-kcal">'+htmlSafe(kcal)+'</span>':'')+'</span><span class="quick-plus" aria-hidden="true">+</span></span>'+
    '<span class="quick-copy"><strong>'+htmlSafe(title)+'</strong>'+(availability?'<small class="quick-availability">'+htmlSafe(availability)+'</small>':'')+'</span></button>';
  };
- return '<section class="section quick-foods-section"><div class="section-head"><div><span class="eyebrow">A UN TOQUE</span><h2>¿Qué has comido?</h2><p>Registra un tupper, un tentempié o una bebida de tu despensa.</p></div></div>'+
+ return '<section class="section quick-foods-section"><div class="section-head"><div><h2>¿Qué has comido?</h2></div></div>'+
   (stocked.length?stocked.map(g=>'<div class="quick-group food-group-'+g.id+'">'+
    '<div class="quick-group-title"><span class="quick-group-em" aria-hidden="true">'+g.emoji+'</span><div><h3>'+htmlSafe(g.title)+'</h3></div></div>'+
    '<div class="quick-grid">'+g.choices.map(button).join('')+'</div></div>').join(''):
@@ -421,7 +429,7 @@ function dayRecords(kind='all'){
 function currentHistory(){
  const tracking=trackingStart(),valid=sortedWeights(),recent=valid.filter(w=>w.date>=tracking),older=valid.filter(w=>w.date<tracking);
  const history=Array.isArray(state.history)?state.history:[];
- let html='<div class="view-head"><span class="eyebrow">REGISTRO HISTÓRICO</span><h1>Historial de mediciones</h1><p>Mediciones recientes y lecturas antiguas conservadas por separado.</p></div>';
+ let html='<div class="view-head"><h1>Historial de mediciones</h1><p>Mediciones recientes y lecturas antiguas conservadas por separado.</p></div>';
  html+=weightGraph();
  html+='<section class="section"><div class="section-head"><div><h2>Mediciones actuales</h2><p>'+recent.length+' días registrados desde '+htmlSafe(readableDate(tracking))+'</p></div><button class="click sm" data-action="weight-new">+ Medición</button></div>'+
  '<div class="history-scroll"><table class="history-table"><thead><tr><th>Fecha</th><th>Peso</th><th>Grasa</th><th>Músculo</th><th>Agua</th><th></th></tr></thead><tbody>'+
@@ -436,7 +444,7 @@ function currentHistory(){
 }
 function currentSettings(){
  const p=state.profile;
- return '<div class="view-head"><span class="eyebrow">TU CUENTA</span><h1>Ajustes</h1><p>Objetivos, periodo de seguimiento, importación y exportación.</p></div>'+
+ return '<div class="view-head"><h1>Ajustes</h1><p>Objetivos, periodo de seguimiento, importación y exportación.</p></div>'+
  '<section class="section"><div class="section-head"><div><h2>Tu perfil</h2><p>Los cambios afectarán a tus proyecciones y gráficas.</p></div></div>'+
  '<form id="profileForm" class="profile-layout">'+
  '<label>Nombre visible<input name="profileName" maxlength="80" value="'+htmlSafe(p.name||'')+'" required></label>'+
@@ -773,7 +781,7 @@ function shopRender(){
     '<div class="compra-card-actions"><button type="button" class="compra-state" data-shop="toggle" data-id="'+id+'" aria-pressed="'+x.purchased+'" title="'+(x.purchased?'Marcar pendiente':'Marcar comprado')+'">'+(x.purchased?'Comprado':'Pendiente')+'</button>'+
     (x.purchased&&!x.inventoryReceived?'<button type="button" class="compra-receive" data-shop="receive" data-id="'+id+'">Añadir a Despensa</button>':'')+'</div></article>';
  }).join('');
- return '<section class="section compra compra-home"><header class="compra-head"><div><p class="eyebrow">MERCADONA · PLANIFICACIÓN</p><h1>Compra</h1></div>'+
+ return '<section class="section compra compra-home"><header class="compra-head"><div><h1>Compra</h1></div>'+
    '<div class="compra-notifs"><button type="button" id="compra-push-control" class="compra-squircle" data-shop="subscribe" '+(deviceActive?'disabled':'')+'>'+promptStatus()+'</button>'+
    '<details id="compra-push-options" class="compra-push-options" '+(deviceActive?'':'hidden')+'><summary>Opciones de aviso</summary><div><button type="button" class="click sm" data-shop="test">Enviar aviso de prueba</button><button type="button" class="click sm" data-shop="unsubscribe">Desactivar en este dispositivo</button></div></details></div></header>'+
    '<p id="compra-push-status" class="compra-push-status" role="status">'+esc(pushStatus)+'</p>'+
@@ -814,7 +822,7 @@ function viewOrder(existing=null,draft=null){
  const legacyItems=oldList?'<button class="click" type="button" data-shop="previous-list">Recuperar lista anterior</button>':'';
  const hasReceipt=existing?.totalCents!=null;
  d.innerHTML='<form id="compra-order" data-id="'+esc(editorDraft.id)+'">'+
- '<header class="compra-modal-head"><div><p class="eyebrow">'+(existing?'DETALLE DEL PEDIDO':'NUEVO PEDIDO')+'</p><h2 id="compra-dialog-title">'+(existing?'Compra del '+day(start):'Planificar compra')+'</h2></div><button class="compra-close" type="button" data-shop="close" aria-label="Cerrar">×</button></header>'+
+ '<header class="compra-modal-head"><div><h2 id="compra-dialog-title">'+(existing?'Compra del '+day(start):'Planificar compra')+'</h2></div><button class="compra-close" type="button" data-shop="close" aria-label="Cerrar">×</button></header>'+
  '<div class="compra-modal-body">'+
  '<details class="compra-period"><summary>Período que cubre <span id="compra-period-label">'+day(start)+' – '+day(lastDay)+'</span></summary><div class="compra-dates">'+dates('coverStart','Desde',savedDates?.coverStart??start,true)+dates('coverEnd','Hasta',savedDates?.coverEnd??lastDay,true)+'</div></details>'+
  '<div class="compra-dates compra-order-dates">'+dates('orderDate','Fecha del pedido',savedDates?.orderDate??suggested.orderDate,true)+dates('deliveryDate','Fecha de entrega (opcional)',savedDates?.deliveryDate??suggested.deliveryDate)+dates('reminderDate','Fecha del recordatorio (opcional)',savedDates?.reminderDate??suggested.reminderDate)+'</div>'+
@@ -906,7 +914,7 @@ function openPurchaseCatalog(opener){
  const tabs='<div class="compra-catalog-tabs" role="tablist" aria-label="Categorías de productos">'+categories.map((category,i)=>
   '<button type="button" role="tab" id="compra-catalog-tab-'+i+'" data-shop="catalog-category" data-index="'+i+'" aria-controls="compra-catalog-grid" aria-selected="'+(i===0)+'" tabindex="'+(i===0?'0':'-1')+'">'+esc(category===null?'Todos':(category||'Sin clasificar'))+'</button>').join('')+'</div>';
  catalogSession=session;
- dialog.innerHTML='<header class="compra-modal-head"><div><p class="eyebrow">TUS COMPRAS GUARDADAS</p><h2 id="compra-catalog-title">Añadir producto</h2></div>'+
+ dialog.innerHTML='<header class="compra-modal-head"><div><h2 id="compra-catalog-title">Añadir producto</h2></div>'+
   '<button class="compra-close" type="button" data-shop="catalog-close" aria-label="Cerrar catálogo" autofocus>×</button></header>'+
   '<div class="compra-catalog-body"><p class="helper compra-catalog-note">Los precios son los últimos registrados, no los precios actuales de la tienda.</p>'+
   (entries.length?'<label class="compra-catalog-search">Buscar producto<input id="compra-catalog-search" type="search" placeholder="Nombre o formato" autocomplete="off"></label>':'')+

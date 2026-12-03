@@ -147,7 +147,7 @@ function pantry3Current(){
  }).length;
  const tabs=[['consumables','Consumibles','🥛'],['raw','Crudos','🥩'],['tuppers','Tuppers','🍲']];
  const purchases=p.purchases.filter(x=>x.active!==false&&pantry3Tab!=='tuppers'&&(pantry3Tab==='raw'?pantry2Raw(food(x.foodId)):!pantry2Raw(food(x.foodId))));
- return '<div class="pantry3-page"><header class="pantry3-intro"><span class="eyebrow">INVENTARIO PERSONAL</span><h1>Despensa</h1></header>'+ 
+ return '<div class="pantry3-page"><header class="pantry3-intro"><h1>Despensa</h1></header>'+
   '<nav class="pantry3-tabs" role="tablist" aria-label="Apartados de Despensa">'+tabs.map(([id,name,emoji])=>
   '<button type="button" role="tab" aria-selected="'+(id===pantry3Tab)+'" class="pantry3-tab '+(id===pantry3Tab?'selected':'')+'" data-action="pantry3-tab" data-id="'+id+'">'+
   '<span aria-hidden="true">'+emoji+'</span><strong>'+name+'</strong><small>'+stockCount(id)+'</small></button>').join('')+'</nav>'+ 
