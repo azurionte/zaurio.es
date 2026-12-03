@@ -219,8 +219,14 @@ function showFoodAdded(entry){
  const recipe=RECIPES.find(r=>r.name===entry.title);
  const drink=entry.parts.length===1&&drinkStockUnitsPerMl(food(entry.parts[0].foodId));
  const icon=recipe?.emoji||(drink?'🥛':foodEmojis(entry)[0])||'🍽️';
- const sparks=['✦','+','✧','+','✦','✧','+','✦'];
- const arts=sparks.map((s,i)=>'<i style="--i:'+i+'">'+s+'</i>').join('');
+ const sparks=['✦','+','✧','+','✦','✧','+','✦','✧','+','✦','+','✧','✦','+','✧','+','✦','✧','+'];
+ const arts=sparks.map((s,i)=>{
+  const outer=i>=10, position=i%10, angle=position*36+(outer?15:-8);
+  const radius=(outer?84:48)+(position%4)*7;
+  const scale=(outer?0.76:0.92)+(position%3)*0.20;
+  const delay=(outer?170:55)+((position*47)%133);
+  return '<i style="--angle:'+angle+'deg;--radius:'+radius+'px;--size:'+scale+'em;--delay:'+delay+'ms">'+s+'</i>';
+ }).join('');
  clearTimeout(addSparkleTimer);
  layer.classList.remove('play');layer.hidden=false;
  layer.innerHTML='<span class="food-add-orbit" aria-hidden="true">'+arts+
@@ -228,7 +234,7 @@ function showFoodAdded(entry){
   '<span class="food-add-sr">Añadido: '+htmlSafe(entry.title)+'</span>';
  void layer.offsetWidth;
  layer.classList.add('play');
- addSparkleTimer=setTimeout(()=>{layer.classList.remove('play');layer.hidden=true;layer.innerHTML=''},1020);
+ addSparkleTimer=setTimeout(()=>{layer.classList.remove('play');layer.hidden=true;layer.innerHTML=''},1580);
 }
 function addStandardCoffee(recipe){
  const parts=recipe.parts.map(([id,qty])=>makePart(id,qty));
