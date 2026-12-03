@@ -978,3 +978,19 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .df-radial-glass svg{width:42px;height:53px;color:#b9daef}
 .df-radial-pour small{color:var(--muted)}
 .df-radial[data-level=pour] .df-radial-center{top:78%}
+
+
+/* The inward wave leads the reveal; the closed button gives a quiet invitation. */
+.df-radial-live .df-radial[data-level="closed"] .df-radial-center{width:72px;height:72px;font-size:36px}
+@media(prefers-reduced-motion:no-preference){
+ .df-radial-live .df-radial[data-level="closed"]:not([data-transition=running]) .df-radial-center:not(:disabled)::after{
+  content:"";position:absolute;inset:-1px;border-radius:inherit;border:1px solid #a6f2c0;
+  box-shadow:0 0 7px #9ff1c145;pointer-events:none;opacity:0;animation:df-radial-invite 4.8s 1s ease-out infinite;
+ }
+ .df-radial-live .df-radial[data-ripple="in"] .df-radial-option:nth-child(n){
+  animation-delay:calc(var(--i)*16ms);animation-duration:420ms;
+ }
+ .df-radial-live .df-radial[data-ripple="in"] .df-radial-pour,
+ .df-radial-live .df-radial[data-ripple="in"] .df-radial-empty{animation:df-radial-label-in .32s ease-out both}
+}
+@keyframes df-radial-invite{0%,100%{opacity:0;transform:scale(1)}8%{opacity:.42}29%,99%{opacity:0;transform:scale(1.27)}}

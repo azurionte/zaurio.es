@@ -190,9 +190,39 @@ async function main(){
   const radialDone=async label=>{await radial.locator('.df-radial-confirmation').filter({hasText:label}).waitFor();await page.waitForFunction(()=>document.querySelector('.df-radial-center')?.textContent==='+');};
   await page.evaluate(()=>{persistNow=async()=>true});
   assert.equal(await page.locator('.quick-foods-section').count(),0,'only the radial control under the summary');
-  await radialOpen();assert.match(await radial.innerText(),/No hay existencias/);
+  await radialOpen();await radial.getByText('No hay existencias disponibles.').waitFor();
   await radialCenter.click();
   const stockBeforeQuickChecks=await page.evaluate(()=>structuredClone(state.pantry));
+  await page.evaluate(()=>{
+   state.foods.push({id:'mercadona-3819',name:'Pl\u00e1tano de Canarias',unit:'g',factor:1,kcal:96,category:'fruit'});
+   DinoPantry.recount('mercadona-3819',220,2);render();
+  });
+  const sequence=await page.evaluate(async()=>{
+   const center=document.querySelector('.df-radial-center'), width=center.offsetWidth;
+   const pulse=getComputedStyle(center,'::after').animationName;
+   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+   const stage=center.closest('[data-radial-stage]'), opts=stage.querySelector('[data-radial-options]');
+   const ring=stage.querySelector('.df-radial-halo>i');
+   center.click();
+   const immediately=opts.childElementCount===0;
+   let waveSeen=false;
+   for(let frame=0;frame<70&&!opts.childElementCount;frame++){
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    if(!opts.childElementCount&&Number(getComputedStyle(ring).opacity)>.16)waveSeen=true;
+   }
+   return {width,pulse,reduced,immediately,waveSeen};
+  });
+  assert.equal(sequence.width,72);
+  if(!sequence.reduced){
+   assert.equal(sequence.pulse,'df-radial-invite');
+   assert.equal(sequence.immediately,true,'no option mounts at the beginning of the wave');
+   assert.equal(sequence.waveSeen,true,'the inward wave is visible before any option mounts');
+  }
+  const banana='\u{1f34c}';
+  assert.equal(await radial.locator('[data-radial-click="fruit"]').getAttribute('data-icon'),banana);
+  await radialClick('fruit');
+  assert.equal(await radial.locator('[data-ref="mercadona-3819"]').getAttribute('data-icon'),banana);
+  await page.evaluate(pantry=>{state.pantry=pantry;state.foods=state.foods.filter(f=>f.id!=='mercadona-3819');render();},stockBeforeQuickChecks);
   await page.evaluate(()=>{DinoPantry.recount('activia-cereales',1);DinoPantry.recount('coffee',3);render()});
   await radialOpen('dessert');
   await radial.locator('[data-ref="activia"] .df-radial-label').waitFor();
