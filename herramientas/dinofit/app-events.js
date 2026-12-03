@@ -489,7 +489,7 @@ async function boot(){
  const login=$('#googleLogin'),retry=$('#retryLoad');
  document.addEventListener('click',actionHandler);
  document.addEventListener('click',event=>{
-  if(!diaryDetails||event.target.closest('.diary-chart-grid,#modalMount,[data-action]'))return;
+  if(!diaryDetails||event.target.closest('.diary-chart-grid,.df-radial-live,#modalMount,[data-action]'))return;
   diaryDetails=null;render();
  });
  document.addEventListener('submit',formHandler);
