@@ -1582,6 +1582,12 @@ document.addEventListener('click',event=>{
    }
    dinoRadialSave(choice,button.dataset.icon);return;
   }
+  if(key==='root'&&button===center&&center.getAttribute('aria-expanded')==='false'&&diaryDetails){
+   diaryDetails=null;render();
+   const fresh=document.querySelector('.df-radial-live');
+   if(fresh)dinoRadialMove(fresh,'root','in',fresh.querySelector('.df-radial-center'));
+   return;
+  }
   result.textContent='';
   dinoRadialMove(card,key,button===center&&center.getAttribute('aria-expanded')==='true'?'out':'in',button);
  }catch(e){result.textContent=e.message;toast(e.message);}

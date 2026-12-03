@@ -961,7 +961,9 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 
 
 /* Live food control, below the nutrition widgets, with no card chrome. */
-.df-radial-live.df-radial-demo{margin:0 auto;background:none}
+.df-radial-live.df-radial-demo{position:relative;z-index:6;margin:0 auto;background:none;pointer-events:none}
+.df-radial-live .df-radial-center{pointer-events:auto}
+.df-radial-live .df-radial[data-level=confirm] .df-radial-center{pointer-events:none}
 .df-radial-live .df-radial{width:min(90%,310px);max-width:100%}
 .df-radial-live .df-radial-option:nth-child(n) .df-radial-label{left:var(--df-x);top:var(--df-y);width:98px;max-width:34%;gap:2px;overflow-wrap:anywhere}
 .df-radial-live .df-radial-label b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:.73rem}
