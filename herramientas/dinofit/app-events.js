@@ -236,9 +236,14 @@ function showFoodAdded(entry){
  layer.classList.add('play');
  addSparkleTimer=setTimeout(()=>{layer.classList.remove('play');layer.hidden=true;layer.innerHTML=''},1580);
 }
-function addStandardCoffee(recipe){
- const parts=recipe.parts.map(([id,qty])=>makePart(id,qty));
- return saveFoodEntry({date:selectedDate,parts,recipe,meal:inferFoodMeal(selectedDate,parts,recipe)});
+function addQuickServing({recipe=null,foodId=null}){
+ const choice=recipe||(foodId?pantry2QuickProduct(foodId):null);
+ if(!choice)throw Error('No quedan existencias suficientes.');
+ const f=choice.parts.length===1?food(choice.parts[0][0]):null;
+ const serving=drinkStockUnitsPerMl(f)?[drinkPart(f,DRINK_DEFAULT_ML)]:choice.parts;
+ if(!pantry2HasStock(serving))throw Error(drinkStockUnitsPerMl(f)?'Quedan menos de 250 ml. Usa Ajustar cantidad.':'No quedan existencias suficientes.');
+ const parts=serving.map(([id,qty])=>makePart(id,qty));
+ return saveFoodEntry({date:selectedDate,parts,recipe,title:choice.name,meal:inferFoodMeal(selectedDate,parts,recipe)});
 }
 function saveFoodEntry({date,parts,recipe,previous,meal,note,title}){
  const next={...(previous||{}),id:previous?.id||uid(),date,meal,title:previous?.title||recipe?.name||title||'Comida',note:String(note||'').trim().slice(0,500),parts};
@@ -339,20 +344,12 @@ async function actionHandler(event){
    case 'weight-new':openWeightModal(selectedDate);break;
    case 'weight-edit':openWeightModal(button.dataset.date);break;
    case 'close-modal':closeModal();break;
-   case 'add-food':{
+   case 'add-food':addQuickServing({recipe:RECIPES.find(x=>x.id===button.dataset.recipe)});break;
+   case 'add-pantry-food':addQuickServing({foodId:button.dataset.id});break;
+   case 'adjust-quick-drink':{
     const recipe=RECIPES.find(x=>x.id===button.dataset.recipe);
-    const f=recipe?.parts.length===1?food(recipe.parts[0][0]):null;
-    if(drinkStockUnitsPerMl(f)){openDrinkGlass(f,button,{recipe});break;}
-    if(recipe&&typeof pantry2HasStock==='function'&&!pantry2HasStock(recipe.parts))throw Error('No quedan existencias suficientes.');
-    if(recipe?.id==='coffee'){addStandardCoffee(recipe);break;}
-    openFoodModal(button.dataset.recipe);
-    if($('#foodForm'))$('#foodForm').dataset.recipeId=button.dataset.recipe;
-    break;
-   }
-   case 'add-pantry-food':{
-    const f=food(button.dataset.id);
-    if(drinkStockUnitsPerMl(f))openDrinkGlass(f,button);
-    else openFoodModal(null,null,button.dataset.id);
+    const f=food(button.dataset.id||recipe?.parts[0]?.[0]);
+    if(drinkStockUnitsPerMl(f))openDrinkGlass(f,button,{recipe});
     break;
    }
    case 'drink-less':adjustDrinkGlass(-DRINK_STEP_ML);break;

@@ -305,10 +305,15 @@ function quickFoods(groups=[]){
   const action=r.tupperId? 'data-action="pantry2-eat-tupper" data-id="'+htmlSafe(r.tupperId)+'" data-date="'+htmlSafe(selectedDate)+'"':
    r.foodId?'data-action="add-pantry-food" data-id="'+htmlSafe(r.foodId)+'"':
    'data-action="add-food" data-recipe="'+htmlSafe(r.id)+'"';
-  return '<button class="food-button illustrated-quick" type="button" '+action+' aria-label="'+htmlSafe(['Añadir '+title,kcal,availability].filter(Boolean).join(' · '))+'">'+
+  const adjustable=!r.tupperId&&r.parts.length===1&&drinkStockUnitsPerMl(food(r.parts[0][0]));
+  const tile='<button class="food-button illustrated-quick" type="button" '+action+' aria-label="'+htmlSafe(['Añadir '+title,kcal,availability].filter(Boolean).join(' · '))+'">'+
    '<span class="food-top"><span class="quick-pictures">'+foodPicture(mock,'sticker')+
    (kcal?'<span class="quick-kcal">'+htmlSafe(kcal)+'</span>':'')+'</span><span class="quick-plus" aria-hidden="true">+</span></span>'+
    '<span class="quick-copy"><strong>'+htmlSafe(title)+'</strong>'+(availability?'<small class="quick-availability">'+htmlSafe(availability)+'</small>':'')+'</span></button>';
+  if(!adjustable)return tile;
+  const target=r.foodId?'data-id="'+htmlSafe(r.foodId)+'"':'data-recipe="'+htmlSafe(r.id)+'"';
+  return '<div class="quick-drink-tile">'+tile+'<button type="button" class="quick-drink-adjust" data-action="adjust-quick-drink" '+target+
+   ' aria-label="'+htmlSafe('Ajustar cantidad de '+r.name)+'">Ajustar cantidad</button></div>';
  };
  return '<section class="section quick-foods-section"><div class="section-head"><div><span class="eyebrow">A UN TOQUE</span><h2>¿Qué has comido?</h2><p>Registra un tupper, un tentempié o una bebida de tu despensa.</p></div></div>'+
   (stocked.length?stocked.map(g=>'<div class="quick-group food-group-'+g.id+'">'+
