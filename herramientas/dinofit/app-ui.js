@@ -292,22 +292,36 @@ function diaryMacroChart(entries){
  const parts=entries.flatMap(e=>e.parts||[]),extra=entries.filter(e=>!(e.parts||[]).length).length;
  const summary=new Map(dfNutritionSummary(parts,extra).map(item=>[item.key,item]));
  const macros=[['protein','Proteínas','mint'],['carbs','Hidratos','violet'],['fat','Grasas','peach']].map(([key,label,tone])=>({
-  ...summary.get(key),label,tone
+  ...summary.get(key),key,label,tone
  }));
- const grams=macros.reduce((sum,m)=>sum+(m.total??0),0),partial=entries.length>0&&macros.some(m=>m.known<m.count);
- let offset=0;
- const segments=macros.filter(m=>m.total>0).map(m=>{
-  const share=m.total/grams*100,start=offset;offset+=share;
-  return '<circle class="diary-macro-'+m.tone+'" cx="52" cy="52" r="39" pathLength="100" fill="none" stroke-dasharray="'+share.toFixed(5)+' '+(100-share).toFixed(5)+'" stroke-dashoffset="'+(-start).toFixed(5)+'"/>';
+ const grams=macros.reduce((sum,m)=>sum+(m.total??0),0);
+ const segments=macros.filter(m=>m.total>0);
+ let start=0;
+ const arcs=segments.map(m=>{
+  const end=start+m.total/grams*Math.PI*2;
+  const path=globalThis.DinoChartMotion?.arc({innerRadius:32,outerRadius:44,startAngle:start,endAngle:end,padAngle:segments.length>1?.035:0,corner:3})||'';
+  start=end;
+  const value=locale(m.total,1)+' g',label=m.label+': '+value;
+  return '<path class="diary-macro-segment diary-macro-'+m.tone+'" d="'+path+'" role="button" tabindex="0" data-action="diary-macro-focus" data-id="'+m.key+'" data-label="'+htmlSafe(m.label)+'" data-value="'+htmlSafe(value)+'" data-tone="'+m.tone+'" aria-pressed="false" aria-label="'+htmlSafe(label)+'"><title>'+htmlSafe(label)+'</title></path>';
  }).join('');
- const caption=partial?'Datos parciales':grams>0?'Reparto en gramos':entries.length?'Sin datos de macros':'Sin alimentos';
+ const caption=grams>0?'Macros':'Sin datos';
  return '<article class="diary-chart diary-chart-macros'+(diaryDetails==='nutrition'?' diary-card-open':'')+'">'+
   diaryChartHead('Macronutrientes',diaryEye('nutrition','Detalle nutricional'))+
-  '<div class="diary-macro-body"><div class="diary-plot diary-donut"><svg viewBox="0 0 104 104" aria-hidden="true"><circle class="diary-ring-track" cx="52" cy="52" r="39"/>'+
-  '<g class="diary-donut-segments" transform="rotate(-90 52 52)">'+segments+'</g></svg><span class="diary-donut-caption">Macros</span></div>'+
-  '<div class="diary-macro-copy"><ul class="diary-macro-legend">'+macros.map(m=>'<li class="diary-macro-'+m.tone+'" tabindex="0"><i aria-hidden="true"></i><span>'+m.label+'</span><b>'+
-   (m.total==null?'—':htmlSafe(locale(m.total,1)+' g'))+'</b></li>').join('')+'</ul>'+
-  '<span class="diary-chart-caption">'+caption+'</span></div></div></article>';
+  '<div class="diary-plot diary-donut"><svg viewBox="0 0 104 104" role="group" aria-label="Macronutrientes por gramos">'+
+  '<circle class="diary-ring-track" cx="52" cy="52" r="38"/>'+
+  '<g class="diary-donut-segments" transform="translate(52 52)">'+arcs+'</g></svg>'+
+  '<span class="diary-donut-caption" aria-live="polite"><strong>'+caption+'</strong><small hidden></small></span></div></article>';
+}
+function selectDiaryMacro(segment){
+ const chart=segment.closest('.diary-chart-macros'),caption=chart?.querySelector('.diary-donut-caption');
+ if(!caption)return;
+ const active=segment.getAttribute('aria-pressed')!=='true';
+ for(const item of chart.querySelectorAll('.diary-macro-segment'))item.setAttribute('aria-pressed',String(item===segment&&active));
+ caption.className='diary-donut-caption'+(active?' diary-macro-'+segment.dataset.tone:'');
+ caption.querySelector('strong').textContent=active?segment.dataset.label:'Macros';
+ const amount=caption.querySelector('small');
+ amount.textContent=active?segment.dataset.value:'';
+ amount.hidden=!active;
 }
 function diaryBasalReading(){
  return weightsUntil().filter(w=>Number.isFinite(w.bmr)&&w.bmr>0).at(-1);
@@ -333,20 +347,104 @@ function diaryEnergyChart(total){
    (tracked&&total>reference?'<span class="diary-gauge-overflow">+'+locale(total-reference,0)+' kcal</span>':'')+'</article>';
 }
 function diaryMealClock(entries){
+ const counts=diaryMeals.map(meal=>entries.filter(e=>e.meal===meal.id).length);
+ const latest=counts.reduce((last,n,i)=>n>0?i:last,-1);
+ const arcs=diaryMeals.map((meal,i)=>{
+  const path=globalThis.DinoChartMotion?.arc({innerRadius:72,outerRadius:93,startAngle:-Math.PI/2+i*Math.PI/4,endAngle:-Math.PI/2+(i+1)*Math.PI/4,padAngle:.035,corner:5})||'';
+  const n=counts[i],enabled=n>0,selected=diaryDetails===meal.id;
+  return '<path d="'+path+'" class="diary-meal-segment diary-segment-'+meal.tone+(enabled?' is-logged':'')+(selected?' is-selected':'')+(i===latest?' is-latest':'')+'"'+
+   (enabled?' data-action="diary-details" data-id="'+meal.id+'"':'')+'/>';
+ }).join('');
+ const selectedIndex=diaryMeals.findIndex(meal=>meal.id===diaryDetails);
+ const tracer=selectedIndex<0?latest:selectedIndex;
+ const traceAngle=i=>-Math.PI/2+i*Math.PI/4;
+ const tracePoint=angle=>[82.5*Math.sin(angle),-82.5*Math.cos(angle)].map(x=>x.toFixed(2)).join(' ');
+ const trail=tracer<0?'':'<path class="diary-meal-trail" d="M'+tracePoint(traceAngle(tracer)+.07)+' A82.5 82.5 0 0 1 '+tracePoint(traceAngle(tracer+1)-.07)+'"/>';
  return '<article class="diary-chart diary-chart-clock'+(diaryDetails&&diaryDetails!=='nutrition'?' diary-card-open':'')+'">'+diaryChartHead('Reloj de comidas',diaryEye('all','Ver diario completo'))+
-  '<div class="diary-plot diary-meal-clock" role="group" aria-label="Registros por momento del día">'+
-  diaryMeals.map(meal=>{
-   const n=entries.filter(e=>e.meal===meal.id).length,reading=n?n+(n===1?' registro':' registros'):'Sin registrar';
-   return '<button type="button" class="diary-quadrant diary-'+meal.tone+(n?' is-logged':'')+'" data-action="diary-details" data-id="'+meal.id+'" aria-controls="diary-details-panel" aria-expanded="'+(diaryDetails===meal.id)+'" aria-label="'+meal.label+': '+reading+'">'+
-    '<span class="diary-time-icon" aria-hidden="true">'+meal.icon+'</span><small>'+meal.label+'</small><b aria-hidden="true">'+(n?'✓ '+n:'–')+'</b></button>';
-  }).join('')+'</div></article>';
+  '<div class="diary-meal-arc" role="group" aria-label="Registros por momento del día">'+
+  '<svg viewBox="0 0 200 104" aria-hidden="true"><g transform="translate(100 98)">'+arcs+trail+'</g></svg>'+
+  '<div class="diary-meal-steps">'+diaryMeals.map((meal,i)=>{
+   const n=counts[i],tone=' diary-segment-'+meal.tone,label=n?n+(n===1?' registro':' registros'):'';
+   const copy='<span class="diary-meal-step-name">'+meal.label+'</span>'+(n?'<b>'+label+'</b>':'');
+   return n?'<button type="button" class="diary-meal-step'+tone+' is-logged" data-action="diary-details" data-id="'+meal.id+'" aria-expanded="'+(diaryDetails===meal.id)+'" aria-controls="diary-details-panel" aria-label="'+meal.label+': '+label+'">'+copy+'</button>':
+    '<span class="diary-meal-step'+tone+'" data-id="'+meal.id+'" aria-label="'+meal.label+': sin registros">'+copy+'</span>';
+  }).join('')+'</div></div></article>';
+}
+function animateDiaryCharts(scope,active){
+ if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const motion=globalThis.DinoChartMotion;
+ if(active){
+  const trace=scope.querySelector('.diary-meal-trail');
+  if(trace)motion?.sweep(trace);
+ }
+ const flow=scope.querySelector('.diary-gauge-flow');
+ if(flow)motion?.glow(flow);
+}
+// Same rounded-outline geometry as Kutun: the active card and overlay share one path.
+function diaryJoinedOutline(points,radius){
+ const clean=points.filter((p,i)=>i===0||p[0]!==points[i-1][0]||p[1]!==points[i-1][1]);
+ if(clean.length>4&&clean.at(-1)[0]===clean[0][0]&&clean.at(-1)[1]===clean[0][1])clean.pop();
+ for(let i=clean.length-1;i>=0&&clean.length>4;i--){
+  const a=clean[(i+clean.length-1)%clean.length],b=clean[i],c=clean[(i+1)%clean.length];
+  if(a[0]===b[0]&&b[0]===c[0]||a[1]===b[1]&&b[1]===c[1])clean.splice(i,1);
+ }
+ const coord=v=>Math.round(v*100)/100;
+ return clean.map(([x,y],i)=>{
+  const [ax,ay]=clean[(i+clean.length-1)%clean.length],[bx,by]=clean[(i+1)%clean.length];
+  const before=Math.hypot(ax-x,ay-y),after=Math.hypot(bx-x,by-y),r=Math.min(radius,before/2,after/2);
+  return (i?'L':'M')+[x+(ax-x)*r/before,y+(ay-y)*r/before].map(coord).join(' ')+
+   'Q'+[x,y,x+(bx-x)*r/after,y+(by-y)*r/after].map(coord).join(' ');
+ }).join(' ')+'Z';
+}
+let diarySurfaceObserver=null;
+function connectDiarySurface(animate=false){
+ diarySurfaceObserver?.disconnect();
+ const grid=$('.diary-chart-grid'),card=grid?.querySelector('.diary-card-open');
+ const panel=grid?.querySelector('#diary-details-panel:not([hidden])'),svg=grid?.querySelector('.diary-joined-outline');
+ if(!card||!panel||!svg)return;
+ const path=svg.querySelector('path');
+ let start=null;
+ const motion=animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const draw=(progress=1)=>{
+  if(!grid.isConnected)return;
+  const g=grid.getBoundingClientRect(),a=card.getBoundingClientRect();
+  const x=a.left-g.left,y=a.top-g.top,r=a.right-g.left,b=a.bottom-g.top;
+  grid.style.setProperty('--diary-panel-top',b+'px');
+  const p=panel.getBoundingClientRect();
+  const left=x+(p.left-g.left-x)*progress,right=r+(p.right-g.left-r)*progress;
+  const end=b+(p.height*progress),radius=parseFloat(getComputedStyle(card).borderTopLeftRadius)||14;
+  const points=progress===0?[[x,y],[r,y],[r,b],[x,b]]:
+   [[x,y],[r,y],[r,b],[right,b],[right,end],[left,end],[left,b],[x,b]];
+  svg.setAttribute('height',String(Math.ceil(b+p.height+2)));
+  path.setAttribute('d',diaryJoinedOutline(points,radius));
+  grid.classList.add('diary-outline-ready');
+  panel.style.setProperty('--diary-reveal',((1-progress)*100)+'%');
+ };
+ if(motion){
+  draw(0);
+  const tick=now=>{
+   if(!grid.isConnected)return;
+   start??=now;
+   const t=Math.min(1,(now-start)/210);
+   draw(1-(1-t)**3);
+   if(t<1)requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+ }else draw();
+ if(typeof ResizeObserver!=='undefined'){
+  diarySurfaceObserver=new ResizeObserver(()=>{if(!motion||!grid.isConnected||start!==null&&performance.now()-start>=210)draw();});
+  diarySurfaceObserver.observe(grid);
+  diarySurfaceObserver.observe(panel);
+ }
 }
 function foodSummary(entries,complete){
  const total=entries.reduce((sum,l)=>sum+logTotal(l.parts||[]),0);
  return '<div class="diary-summary-head"><div class="diary-summary-title"><h2>Resumen del día</h2>'+
   '<label class="checkrow completed-toggle diary-complete"><input type="checkbox" id="dayComplete" '+(complete?'checked':'')+'>Día completo</label></div></div>'+
   '<div class="diary-chart-grid'+(diaryDetails==='nutrition'?' diary-expand-left':diaryDetails?' diary-expand-right':'')+'">'+
-  diaryMacroChart(entries)+diaryEnergyChart(total)+diaryMealClock(entries)+foodDiaryDetails()+'</div>';
+  diaryMacroChart(entries)+diaryEnergyChart(total)+diaryMealClock(entries)+
+  (diaryDetails?'<svg class="diary-joined-outline" aria-hidden="true"><defs><linearGradient id="diary-joined-fill" x2="1" y2="1"><stop stop-color="#29485b"/><stop offset="1" stop-color="#17283c"/></linearGradient></defs><path fill="url(#diary-joined-fill)" stroke="#83b9aa" stroke-width="1.25"/></svg>':'')+
+  foodDiaryDetails()+'</div>';
 }
 function currentDay(){
  let out='<div class="view-head"><h1>Tu día · '+htmlSafe(readableDate(selectedDate))+'</h1></div>';
@@ -393,14 +491,19 @@ function foodPartsCaption(entry){
 }
 function foodDiaryDetails(){
  if(!diaryDetails)return '<section id="diary-details-panel" hidden></section>';
- const entries=dayLogs().sort((a,b)=>(a.meal||'').localeCompare(b.meal||''));
+ const entries=dayLogs();
  if(diaryDetails==='nutrition'){
-  const markup=dfNutritionTotalsMarkup(entries.flatMap(e=>e.parts||[]),entries.filter(e=>!(e.parts||[]).length).length,'Información nutricional del día');
+  const palette={fat:'#ffae82',saturated:'#ffd290',carbs:'#c1a8ff',sugars:'#ff9fb2',fibre:'#b5db82',protein:'#6ce3b9',salt:'#f8db95',calcium:'#b3dcff',magnesium:'#7bdde3',folate:'#d5d09a',vitaminD:'#e6b3ee'};
+  const rows=dfNutritionSummary(entries.flatMap(e=>e.parts||[]),entries.filter(e=>!(e.parts||[]).length).length)
+   .map(r=>({...r,color:palette[r.key]||'#b8c5d5'})).filter(r=>r.total!==null);
   return '<section id="diary-details-panel" tabindex="-1" aria-label="Información nutricional">'+
-   (markup?markup.replace('<details ','<details open '):'<div class="section empty">Aún no hay datos nutricionales para esta fecha.</div>')+'</section>';
+   '<div class="food-diary-heading"><h3>Información nutricional</h3>'+diaryDetailButton('nutrition','Ocultar detalle')+'</div>'+
+   (rows.length?'<dl class="diary-nutrient-grid">'+rows.map(r=>'<div style="--nutrient-tone:'+r.color+'"><dt>'+htmlSafe(r.label)+'</dt><dd>'+
+    htmlSafe(locale(r.total,2)+' '+r.unit)+(r.known<r.count?' <small>parcial</small>':'')+'</dd></div>').join('')+'</dl>':
+    '<p class="helper">Todavía no hay datos nutricionales para este día.</p>')+'</section>';
  }
  const visible=diaryDetails==='all'?entries:entries.filter(e=>e.meal===diaryDetails);
- const body=visible.length?visible.map(entry=>{
+ const foodRecords=(records)=>records.length?records.map(entry=>{
   const tone=foodTone(entry.meal),name=htmlSafe(entry.title||'Comida'),id=htmlSafe(entry.id);
   return '<article role="listitem" class="food-record-card tone-'+tone+'">'+
    '<div class="food-card-art">'+foodPicture(entry)+'<span class="food-art-spark" aria-hidden="true">✦</span></div>'+
@@ -411,10 +514,13 @@ function foodDiaryDetails(){
    '<button type="button" class="food-card-edit" data-action="edit-food" data-id="'+id+'" aria-label="Ver detalles y editar '+name+'"></button></article>';
  }).join(''):'<div class="empty">Sin registros para este momento del día.</div>';
  const title=diaryDetails==='all'?'Alimentos registrados':diaryMeals.find(m=>m.id===diaryDetails)?.label||'Alimentos registrados';
- return '<section id="diary-details-panel" tabindex="-1" class="section food-records-section" aria-label="'+htmlSafe(title)+'">'+
-  '<div class="food-diary-heading"><div><h3>'+htmlSafe(title)+'</h3><p>Toca una tarjeta para ver o editar los detalles.</p></div>'+
-   diaryDetailButton(diaryDetails,'Ocultar detalle')+'</div>'+
-  '<div class="food-record-grid" role="list">'+body+'</div></section>';
+ const groups=diaryDetails==='all'?[...diaryMeals,{id:'Otro',label:'Otros registros'}].map(meal=>({...meal,records:visible.filter(e=>meal.id==='Otro'?!diaryMeals.some(m=>m.id===e.meal):e.meal===meal.id)})).filter(meal=>meal.records.length):[];
+ const cards=records=>'<div class="food-record-grid" role="list">'+foodRecords(records)+'</div>';
+ const body=groups.length?groups.map(meal=>'<div class="diary-detail-group diary-segment-'+(meal.tone||'other')+
+  '"><h4>'+htmlSafe(meal.label)+' <small>'+meal.records.length+(meal.records.length===1?' registro':' registros')+'</small></h4>'+cards(meal.records)+'</div>').join(''):cards(visible);
+ return '<section id="diary-details-panel" data-detail="'+htmlSafe(diaryDetails)+'" tabindex="-1" class="section food-records-section" aria-label="'+htmlSafe(title)+'">'+
+  '<div class="food-diary-heading"><div><h3>'+htmlSafe(title)+'</h3><p>Toca un registro para ver o editar los detalles.</p></div>'+
+   diaryDetailButton(diaryDetails,'Ocultar detalle')+'</div>'+body+'</section>';
 }
 function dayRecords(kind='all'){
  const activities=getActivity(selectedDate);
@@ -459,7 +565,7 @@ function currentSettings(){
  (lastImportSummary?'<div class="notice success section-gap">'+htmlSafe(lastImportSummary)+'</div>':'')+'</section>'+
  '<section class="section"><h2>Copia de seguridad y sesión</h2><p class="helper section-gap">Exporta todas tus comidas, pesadas y actividad en un archivo JSON privado.</p><div class="tools section-gap"><button type="button" class="click" data-action="export">Descargar copia JSON</button><button type="button" class="click danger" data-action="logout">Cerrar sesión</button></div></section>';
 }
-function render(){
+function render(animateDiary=false){
  if(!state||!account)return;
  renderCalendar();setSaveUI();
  for(const b of $$('button[data-view]'))b.classList.toggle('selected',b.dataset.view===activeView);
@@ -467,6 +573,8 @@ function render(){
  // Updating the calendar or sync status must not destroy an open purchase draft.
  if(activeView==='compra'&&content.querySelector('#compra-dialog[open]'))return;
  content.innerHTML=activeView==='pantry'?currentPantry():activeView==='history'?currentHistory():activeView==='settings'?currentSettings():activeView==='compra'?(globalThis.renderDinoCompra?.()||'<section class="section">Cargando Compra…</section>'):currentDay();
+ connectDiarySurface(animateDiary===true);
+ if(content.querySelector('.diary-chart-grid'))animateDiaryCharts(content,Boolean(diaryDetails));
  if(activeView==='compra')globalThis.refreshDinoCompra?.();
 }
 
