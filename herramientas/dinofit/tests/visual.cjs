@@ -462,6 +462,7 @@ async function main(){
   await page.locator('[data-action="dashboard-tab"][data-tab="nutrition"]').click();
   assert.equal(await page.locator('#calendarBar').isVisible(),true,'calendar returns in diary');
   assert.equal(await page.getByText('Tuppers disponibles',{exact:true}).count(),0,'the kcal tab never shows a standalone stock list');
+  await page.evaluate(()=>selectCalendarDay(DinoPantry.available()[0].date));
   await radialOpen('tupper');await radialClick('plain');
   const quickTupper=radial.locator('[data-radial-click="item"] .df-radial-label');
   await quickTupper.first().waitFor();
