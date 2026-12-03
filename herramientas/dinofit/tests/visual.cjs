@@ -175,6 +175,14 @@ async function main(){
    await page.setViewportSize({width,height});
   }
   assert.ok(await page.locator('[data-action="diary-details"][data-id="Cena"]').isVisible(),'meal clock exposes dinner');
+  await page.getByRole('button',{name:'Editar referencia diaria'}).click();
+  await page.locator('#diaryReferenceForm input').fill('2050');
+  await page.locator('#diaryReferenceForm button[type=submit]').click();
+  assert.equal(await page.evaluate(()=>state.profile.diaryReferenceKcal),2050);
+  assert.match(await page.locator('.diary-gauge').getAttribute('aria-label'),/2050|2[.\s]050/);
+  await page.getByRole('button',{name:'Editar referencia diaria'}).click();
+  await page.getByRole('button',{name:'Usar la báscula'}).click();
+  assert.equal(await page.evaluate(()=>state.profile.diaryReferenceKcal),null);
   for(const name of ['macros','energy','clock'])assert.ok(await page.locator('.diary-chart-'+name).isVisible());
   await page.locator('[data-action="diary-details"][data-id="all"]').click();
   assert.equal(await page.locator('.food-record-card').count(),6,'six food cards after opening records');
@@ -202,11 +210,14 @@ async function main(){
    const rect=s=>document.querySelector(s)?.getBoundingClientRect();
    const track=rect('.diary-ring-track'),segment=rect('.diary-donut-segments circle');
    const clock=rect('.diary-meal-clock'),quarter=rect('.diary-quadrant');
+   const title=rect('.diary-summary-title h2'),complete=rect('.diary-summary-title .diary-complete');
    return {aligned:!segment||(Math.abs(track.x-segment.x)<2&&Math.abs(track.y-segment.y)<2),
-     filled:quarter.width>clock.width*.45&&quarter.height>clock.height*.45};
+     filled:quarter.width>clock.width*.45&&quarter.height>clock.height*.45,
+     header:complete.x>=title.right&&Math.abs((complete.top+complete.bottom-title.top-title.bottom)/2)<3};
   });
   assert.equal(chartGeometry.aligned,true,'colored segments are concentric');
   assert.equal(chartGeometry.filled,true,'clock quarters fill the circle');
+  assert.equal(chartGeometry.header,true,'day complete is aligned to the right of the title');
   await page.screenshot({path:path.join(dir,name+'-nutrition.png'),fullPage:true});
   await page.locator('.food-record-card [data-action=edit-food]').first().click();
   assert.ok(await page.locator('#foodForm').isVisible(),'existing meal opens editable without losing it');

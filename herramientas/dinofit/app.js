@@ -103,7 +103,7 @@ function defaultDocument(user){
  const cat=rawCatalog();
  return {schemaVersion:1,appVersion:'3.1',profile:{
    name:user.user_metadata?.given_name||user.user_metadata?.full_name||'Mi cuenta',
-   age:null,height:null,startDate:isoToday(),startWeight:null,targetWeight:null,reference:'',historySource:''
+   age:null,height:null,startDate:isoToday(),startWeight:null,targetWeight:null,diaryReferenceKcal:null,reference:'',historySource:''
   },foods:cat.foods,stocks:cat.stocks,logs:[],weights:[],unallocated:[],
   history:[],activities:[],batch:{yield:1800},completeDays:[],pantry:{version:1,inventory:{},shopping:[],batches:[]},savedAt:null};
 }
@@ -125,10 +125,12 @@ function validateState(d){
  }
  for(const entry of d.logs)if(!dateValid(entry.date)||!Array.isArray(entry.parts))throw Error('Registro de comida no válido.');
  if(d.profile.targetWeight!=null&&(!isNumber(d.profile.targetWeight)||d.profile.targetWeight<20||d.profile.targetWeight>500))throw Error('Objetivo no válido.');
+ if(d.profile.diaryReferenceKcal!=null&&!validDiaryReference(d.profile.diaryReferenceKcal))throw Error('Referencia diaria no válida.');
  if(d.activities && !Array.isArray(d.activities))throw Error('Actividades no válidas.');
  if(d.pantry && (typeof d.pantry!=='object'||!d.pantry.inventory||!Array.isArray(d.pantry.shopping)||!Array.isArray(d.pantry.batches)))throw Error('Despensa no válida.');
  return true;
 }
+function validDiaryReference(value){return Number.isInteger(value)&&value>=1&&value<=10000}
 function sortedWeights(){
  return (state?.weights||[]).slice().sort((a,b)=>a.date.localeCompare(b.date));
 }
