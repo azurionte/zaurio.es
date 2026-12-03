@@ -1533,7 +1533,7 @@ function dinoRadialOptions(stage,level){
   const x=(50+34*Math.cos(a)).toFixed(2),y=(50+34*Math.sin(a)).toFixed(2);
   const facet='df-radial-facet-'+i;
   const sheen='<defs><radialGradient id="'+facet+'" cx="'+x+'%" cy="'+y+'%" r="58%"><stop class="df-radial-facet-light"/><stop offset=".56" class="df-radial-facet-mid"/><stop offset="1" class="df-radial-facet-dark"/></radialGradient></defs>';
-  return '<button type="button" class="df-radial-option" data-radial-click="'+key+'" data-ref="'+htmlSafe(ref||'')+'" data-icon="'+htmlSafe(icon||'')+'" aria-label="'+htmlSafe([label,count].filter(Boolean).join(', '))+'" style="--i:'+i+';--df-x:'+x+'%;--df-y:'+y+'%;--df-facet:url(#'+facet+');--df-gajo:'+(dinoRadialTint[key]||dinoRadialTint[level]||'#98f0bd')+'"><svg viewBox="0 0 260 260" aria-hidden="true">'+sheen+'<path d="'+dinoRadialGajo(i,rows.length)+'"/></svg><span class="df-radial-label"><i aria-hidden="true">'+htmlSafe(icon||'')+'</i><b>'+htmlSafe(label)+'</b>'+(count?'<small>'+htmlSafe(count)+'</small>':'')+'</span></button>';
+  return '<button type="button" class="df-radial-option" data-radial-click="'+key+'" data-ref="'+htmlSafe(ref||'')+'" data-icon="'+htmlSafe(icon||'')+'" aria-label="'+htmlSafe([label,count].filter(Boolean).join(', '))+'" style="--i:'+i+';--df-x:'+x+'%;--df-y:'+y+'%;--df-label-width:'+(rows.length>=4?'76px':'90px')+';--df-facet:url(#'+facet+');--df-gajo:'+(dinoRadialTint[key]||dinoRadialTint[level]||'#98f0bd')+'"><svg viewBox="0 0 260 260" aria-hidden="true">'+sheen+'<path d="'+dinoRadialGajo(i,rows.length)+'"/></svg><span class="df-radial-label"><i aria-hidden="true">'+htmlSafe(icon||'')+'</i><b>'+htmlSafe(label)+'</b>'+(count?'<small>'+htmlSafe(count)+'</small>':'')+'</span></button>';
  }).join('');
 }
 
