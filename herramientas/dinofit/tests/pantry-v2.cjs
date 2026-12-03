@@ -138,7 +138,7 @@ async function checkDiary(){
  const logTupper=id=>click({action:'pantry2-eat-tupper',date:'2026-11-23',id});
  await click({action:'dashboard-tab',tab:'nutrition'});
  let view=content();
- assert.match(view,/aria-label="88 kcal registradas"/,'opening kcal preserves existing calories');
+ assert.match(view,/aria-label="88 kcal registradas(?: ·[^"]*)?"/,'opening kcal preserves existing calories');
  assert.doesNotMatch(view,/Tuppers disponibles|Aún planificado|Preparación posterior/,'no standalone list, planned or later meals');
  assert.match(view,/¿Qué has comido\?[\s\S]*?data-action="pantry2-eat-tupper"/,'actual quick choices appear inside the existing section');
  assert.equal(cardCount(),3,'identical preparations collapse; other recipes and different piece counts remain distinct');
@@ -181,7 +181,7 @@ async function checkDiary(){
  assert.equal(run('state.logs.at(-1).date'),'2026-11-23');
  await click({action:'diary-details',id:'all'});
  assert.match(content().split('<div class="food-record-grid"')[1],/Pollo con verduras/,'consumed tupper appears when the diary opens');
- assert.match(content(),/aria-label="218 kcal registradas"/,'the existing calories and consumed portion are counted');
+ assert.match(content(),/aria-label="218 kcal registradas(?: ·[^"]*)?"/,'the existing calories and consumed portion are counted');
  await logTupper(normal);
  assert.equal(run('state.logs.length'),2,'stale double tap cannot log the same portion twice');
  await logTupper(duplicate);
