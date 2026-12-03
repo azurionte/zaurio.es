@@ -224,8 +224,7 @@ function pantryForm(form){
   const date=String(v.get('date')||''),qty=asNum(v.get('qty'));
   if(!dateValid(date)||!isNumber(qty)||qty<=0||qty>1000000)throw Error('Fecha o cantidad no validas.');
   const f=food(id),parts=[makePart(id,qty)];
-  state.logs.push({id:uid(),date,meal:inferFoodMeal(date,parts),title:f.name,parts,note:'Registrado desde Despensa'});
-  closeModal();changed('Consumo registrado en el diario.');return true;
+  saveFoodEntry({date,parts,meal:inferFoodMeal(date,parts),title:f.name,note:'Registrado desde Despensa'});return true;
  }
  return false;
 }

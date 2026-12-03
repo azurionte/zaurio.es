@@ -207,11 +207,40 @@ function saveFoodForm(form){
   form.dataset.mealOverride==='true'?String(values.get('meal')||inferred):inferred;
  saveFoodEntry({date,parts,recipe,previous,meal,note:values.get('note'),title:pantryFood?.name});
 }
+let addSparkleTimer;
+function showFoodAdded(entry){
+ if(typeof document.createElement!=='function'||!document.body)return;
+ let layer=$('#food-add-sparkle');
+ if(!layer){
+  layer=document.createElement('div');layer.id='food-add-sparkle';layer.className='food-add-sparkle';
+  layer.hidden=true;layer.setAttribute('role','status');layer.setAttribute('aria-live','polite');
+  document.body.append(layer);
+ }
+ const recipe=RECIPES.find(r=>r.name===entry.title);
+ const drink=entry.parts.length===1&&drinkStockUnitsPerMl(food(entry.parts[0].foodId));
+ const icon=recipe?.emoji||(drink?'🥛':foodEmojis(entry)[0])||'🍽️';
+ const sparks=['✦','+','✧','+','✦','✧','+','✦'];
+ const arts=sparks.map((s,i)=>'<i style="--i:'+i+'">'+s+'</i>').join('');
+ clearTimeout(addSparkleTimer);
+ layer.classList.remove('play');layer.hidden=false;
+ layer.innerHTML='<span class="food-add-orbit" aria-hidden="true">'+arts+
+  '<span class="food-add-center"><b>+</b><span>'+htmlSafe(icon)+'</span></span></span>'+
+  '<span class="food-add-sr">Añadido: '+htmlSafe(entry.title)+'</span>';
+ void layer.offsetWidth;
+ layer.classList.add('play');
+ addSparkleTimer=setTimeout(()=>{layer.classList.remove('play');layer.hidden=true;layer.innerHTML=''},1020);
+}
+function addStandardCoffee(recipe){
+ const parts=recipe.parts.map(([id,qty])=>makePart(id,qty));
+ return saveFoodEntry({date:selectedDate,parts,recipe,meal:inferFoodMeal(selectedDate,parts,recipe)});
+}
 function saveFoodEntry({date,parts,recipe,previous,meal,note,title}){
  const next={...(previous||{}),id:previous?.id||uid(),date,meal,title:previous?.title||recipe?.name||title||'Comida',note:String(note||'').trim().slice(0,500),parts};
  if(!['Desayuno','Comida','Merienda','Cena','Otro'].includes(next.meal))throw Error('Momento no válido.');
  state.logs=state.logs.filter(x=>x.id!==next.id).concat(next);
- selectCalendarDay(date,false);closeModal();changed('Comida guardada.');
+ selectCalendarDay(date,false);closeModal();changed(previous?'Comida actualizada.':undefined);
+ if(!previous)showFoodAdded(next);
+ return next;
 }
 function openActivityModal(){
  openModalType='activity';
@@ -309,6 +338,7 @@ async function actionHandler(event){
     const f=recipe?.parts.length===1?food(recipe.parts[0][0]):null;
     if(drinkStockUnitsPerMl(f)){openDrinkGlass(f,button,{recipe});break;}
     if(recipe&&typeof pantry2HasStock==='function'&&!pantry2HasStock(recipe.parts))throw Error('No quedan existencias suficientes.');
+    if(recipe?.id==='coffee'){addStandardCoffee(recipe);break;}
     openFoodModal(button.dataset.recipe);
     if($('#foodForm'))$('#foodForm').dataset.recipeId=button.dataset.recipe;
     break;
