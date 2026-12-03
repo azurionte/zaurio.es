@@ -223,6 +223,26 @@ async function main(){
   await page.getByRole('button',{name:'Usar la báscula'}).click();
   assert.equal(await page.evaluate(()=>state.profile.diaryReferenceKcal),null);
   for(const name of ['macros','energy','clock'])assert.ok(await page.locator('.diary-chart-'+name).isVisible());
+  if(name==='iphone'){
+   for(const narrow of [320,350,390,430]){
+    await page.setViewportSize({width:narrow,height});
+    const layout=await page.locator('.diary-chart-grid').evaluate(grid=>{
+     const items=[...grid.querySelectorAll('.diary-chart')],bounds=items.map(x=>x.getBoundingClientRect());
+     const fits=items.every(item=>{
+      const card=item.getBoundingClientRect(),title=item.querySelector('h3').getBoundingClientRect(),
+       button=item.querySelector('.diary-chart-head button').getBoundingClientRect();
+      return title.right<=button.left+1&&button.right<=card.right+1&&item.scrollWidth<=item.clientWidth+1&&
+       [...item.querySelectorAll('.diary-meal-step-name')].every(label=>{
+        const itemBounds=label.getBoundingClientRect(),parent=label.parentElement.getBoundingClientRect();
+        return itemBounds.left>=parent.left-1&&itemBounds.right<=parent.right+1;
+       });
+     });
+     return {oneRow:bounds.every(b=>Math.abs(b.top-bounds[0].top)<1),fits,horizontalOverflow:document.documentElement.scrollWidth-innerWidth};
+    });
+    assert.ok(layout.oneRow&&layout.fits&&layout.horizontalOverflow<=0,narrow+'px: all three cards fully fit in one row '+JSON.stringify(layout));
+   }
+   await page.setViewportSize({width,height});
+  }
   assert.equal(await page.locator('.diary-macro-legend').count(),0,'no text columns collide with the donut');
   const macro=page.getByRole('button',{name:/Proteínas:/});
   assert.ok(await macro.isVisible(),'protein has an interactive segment');
@@ -256,7 +276,7 @@ async function main(){
    });
    assert.equal(geometry.count,1,'one outline');
    assert.match(geometry.shape,/^M[^NZ]+Z$/,'closed continuous contour without invalid points');
-   assert.ok((geometry.shape.match(/Q/g)||[]).length>=(name==='iphone'&&side==='right'?4:6),'the contour rounds both interior and exterior corners');
+   assert.ok((geometry.shape.match(/Q/g)||[]).length>=6,'the contour rounds both interior and exterior corners');
    assert.ok(!geometry.inFlow&&geometry.touches&&(side==='left'?geometry.fillsLeft:geometry.fillsRight));
    assert.deepEqual(await summaryGeometry(),closedSummary,'summary and quick-add stay in place');
   };
