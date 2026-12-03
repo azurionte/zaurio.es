@@ -95,6 +95,11 @@ assert.equal(JSON.stringify(run('foodEmojis({parts:[{foodId:"unknown-custom-id",
 run('state.logs=[{id:"meal-beef",date:"2026-04-18",meal:"Comida",title:"2 burgers de pollo + salteados",parts:[makePart("burger-chicken",2),makePart("saute-chicken",56.25),makePart("saute-frank",56.25),makePart("oil",7)]},{id:"meal-flan",date:"2026-04-18",meal:"Otro",title:"Flan proteico",parts:[makePart("flan",1)]},{id:"meal-coffee",date:"2026-04-18",meal:"Desayuno",title:"Café con leche desnatada",parts:[makePart("coffee",2),makePart("milk",120)]}]');
 const overview=run('currentDay()');
 assert.ok(overview.includes('diary-details-panel'),'summary has a collapsible details panel');
+assert.ok(overview.includes('diary-reference-edit')&&overview.includes('registros en Otros')===false&&overview.includes('1 registro en Otros'));
+const referenceBefore=run('JSON.stringify(state.weights)');
+assert.match(run('state.profile.diaryReferenceKcal=2000; currentDay()'),/2000 kcal de referencia diaria|2[.\s]000 kcal de referencia diaria/);
+assert.equal(run('JSON.stringify(state.weights)'),referenceBefore);
+run('state.profile.diaryReferenceKcal=null');
 assert.ok(overview.includes('data-id="Desayuno"')&&overview.includes('data-id="Comida"')&&overview.includes('data-id="Merienda"')&&overview.includes('data-id="Cena"'),'all four meal periods available');
 assert.ok(overview.indexOf('quick-foods-section')<overview.indexOf('id="diary-details-panel"'),'details do not push quick adds down');
 const illustrated=run('diaryDetails="all";currentDay()');

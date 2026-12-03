@@ -24,6 +24,22 @@ function confirmInDinoFit({title,message,accept='Eliminar',run}){
   '<button type="button" class="click danger" data-action="confirm-in-app">'+htmlSafe(accept)+'</button></div>');
  $('#modalMount')?.querySelector('[data-action="close-modal"]')?.focus?.();
 }
+function openDiaryReferenceModal(){
+ const custom=state.profile.diaryReferenceKcal,base=diaryBasalReading()?.bmr;
+ openModalType='diary-reference';
+ renderModal('Referencia diaria','<form id="diaryReferenceForm"><p class="helper">'+
+  (base?'La referencia automática de la báscula es '+htmlSafe(locale(base,0))+' kcal.':'Aún no hay una referencia de la báscula.')+
+  ' El cambio solo ajusta la escala del gráfico, no modifica tus mediciones.</p>'+
+  '<label class="section-gap">Referencia personalizada (kcal)<input type="number" name="referenceKcal" min="1" max="10000" step="1" inputmode="numeric" placeholder="'+htmlSafe(base||'Sin referencia')+'" value="'+htmlSafe(custom??'')+'"></label>'+
+  '<div class="tools section-gap"><button type="button" class="click" data-action="diary-reference-reset">Usar la báscula</button>'+
+  '<button type="submit" class="click primary">Guardar</button></div></form>');
+}
+function saveDiaryReference(input){
+ const raw=String(input??'').trim(),value=raw?Number(raw):null;
+ if(value!==null&&!validDiaryReference(value))throw Error('Introduce un número entero de kcal.');
+ state.profile.diaryReferenceKcal=value;closeModal();changed('Referencia diaria actualizada.');
+ $('#content [data-action="diary-reference-edit"]')?.focus?.();
+}
 function openWeightModal(date=selectedDate){
  const current=weightForDay(date);openModalType='weight';
  const fields=METRICS.filter(m=>m.id!=='weight').map(m=>{
@@ -355,6 +371,8 @@ async function actionHandler(event){
    case 'weight-new':openWeightModal(selectedDate);break;
    case 'weight-edit':openWeightModal(button.dataset.date);break;
    case 'close-modal':closeModal();break;
+   case 'diary-reference-edit':openDiaryReferenceModal();break;
+   case 'diary-reference-reset':saveDiaryReference(null);break;
    case 'confirm-in-app':{
     const run=dinoConfirmPending;
     closeModal();
@@ -403,13 +421,14 @@ async function actionHandler(event){
  }catch(e){toast('No se completó: '+e.message)}
 }
 function formHandler(event){
- const form=event.target;if(!['weightForm','foodForm','activityForm','profileForm','pantryCountForm','pantryProductForm','pantryShopForm','pantryBatchForm','pantryConsumeForm'].includes(form.id))return;
+ const form=event.target;if(!['weightForm','foodForm','activityForm','profileForm','pantryCountForm','pantryProductForm','pantryShopForm','pantryBatchForm','pantryConsumeForm','diaryReferenceForm'].includes(form.id))return;
  event.preventDefault();
  try{
   if(form.id==='weightForm')saveWeightForm(form);
   else if(form.id==='foodForm')saveFoodForm(form);
   else if(form.id==='activityForm')saveActivity(form);
   else if(form.id==='profileForm')saveProfile(form);
+  else if(form.id==='diaryReferenceForm')saveDiaryReference(new FormData(form).get('referenceKcal'));
   else pantryForm(form);
  }catch(e){toast('No se guardó: '+e.message)}
 }

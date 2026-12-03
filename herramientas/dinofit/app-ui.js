@@ -300,36 +300,44 @@ function diaryMacroChart(entries){
    (m.total==null?'—':htmlSafe(locale(m.total,1)+' g'))+'</b></li>').join('')+'</ul>'+
   diaryDetailButton('nutrition','Detalle nutricional')+'</article>';
 }
+function diaryBasalReading(){
+ return weightsUntil().filter(w=>Number.isFinite(w.bmr)&&w.bmr>0).at(-1);
+}
 function diaryEnergyChart(total){
- const reading=weightsUntil().filter(w=>Number.isFinite(w.bmr)&&w.bmr>0).at(-1);
- const reference=reading?.bmr;
+ const reading=diaryBasalReading(),custom=state.profile?.diaryReferenceKcal;
+ const reference=validDiaryReference(custom)?custom:reading?.bmr;
  const tracked=Number.isFinite(reference)&&reference>0;
  const pct=tracked?clamp(total/reference*100,0,100):0;
  const arc='M 10 54 A 44 44 0 0 1 98 54';
- const label=locale(total,0)+' kcal registradas'+(tracked?' de '+locale(reference,0)+' kcal de metabolismo basal':'');
- return '<article class="diary-chart diary-chart-energy"><h3>Calorías</h3>'+
+ const label=locale(total,0)+' kcal registradas'+(tracked?' de '+locale(reference,0)+' kcal de referencia diaria':'');
+ return '<article class="diary-chart diary-chart-energy"><div class="diary-energy-heading"><h3>Calorías</h3>'+
+  '<button class="diary-reference-edit" type="button" aria-label="Editar referencia diaria" title="Editar referencia diaria" data-action="diary-reference-edit">✎</button></div>'+
   '<div class="diary-plot diary-gauge" role="img" aria-label="'+htmlSafe(label)+'"><svg viewBox="0 0 108 70" aria-hidden="true">'+
    '<defs><linearGradient id="diary-energy-spectrum"><stop stop-color="#59e6ab"/><stop offset=".48" stop-color="#c5e977"/><stop offset=".72" stop-color="#ffc16b"/><stop offset="1" stop-color="#ff707a"/></linearGradient></defs>'+
    '<path class="diary-gauge-track" d="'+arc+'"/>'+(pct>0?'<path class="diary-gauge-fill" style="--diary-gauge-progress:'+pct.toFixed(3)+'" pathLength="100" stroke="url(#diary-energy-spectrum)" d="'+arc+'"/>':'')+
    '</svg><span><strong>'+locale(total,0)+'</strong><small>kcal registradas</small></span></div>'+
    (tracked?'<div class="diary-gauge-scale"><span>0</span><span>'+locale(reference,0)+'</span></div>'+
-    '<span class="diary-chart-caption">Metabolismo basal'+(reading.date!==selectedDate?' · '+htmlSafe(shortDate(reading.date)):'')+(total>reference?' · <b>+'+locale(total-reference,0)+' kcal</b>':'')+'</span>'
-    :'<span class="diary-chart-caption">Sin dato de metabolismo basal</span>')+
+    '<span class="diary-chart-caption">Referencia diaria'+(total>reference?' · <b>+'+locale(total-reference,0)+' kcal</b>':'')+'</span>'
+    :'<span class="diary-chart-caption">Sin referencia diaria</span>')+
    '</article>';
 }
 function diaryMealClock(entries){
  const count=diaryMeals.filter(k=>entries.some(e=>e.meal===k.id)).length;
+ const others=entries.filter(e=>!diaryMeals.some(k=>k.id===e.meal)).length;
+ const caption=count?count+' de 4 con registros':others?'':'Sin registros';
+ const otherLabel=others?(others===1?'1 registro en Otros':others+' registros en Otros'):'';
  return '<article class="diary-chart diary-chart-clock"><h3>Reloj de comidas</h3><div class="diary-plot diary-meal-clock" role="group" aria-label="Registros por momento del día">'+
   diaryMeals.map(meal=>{
    const n=entries.filter(e=>e.meal===meal.id).length,reading=n?n+(n===1?' registro':' registros'):'Sin registrar';
    return '<button type="button" class="diary-quadrant diary-'+meal.tone+(n?' is-logged':'')+'" data-action="diary-details" data-id="'+meal.id+'" aria-controls="diary-details-panel" aria-expanded="'+(diaryDetails===meal.id)+'" aria-label="'+meal.label+': '+reading+'">'+
     '<span class="diary-time-icon" aria-hidden="true">'+meal.icon+'</span><span class="diary-time-face" aria-hidden="true">'+meal.face+'</span><small>'+meal.label+'</small><b aria-hidden="true">'+(n?'✓ '+n:'–')+'</b></button>';
-  }).join('')+'</div><span class="diary-chart-caption">'+(count?count+' de 4 con registros':'Sin comidas registradas')+'</span>'+
+  }).join('')+'</div><span class="diary-chart-caption">'+[caption,otherLabel].filter(Boolean).join(' · ')+'</span>'+
   diaryDetailButton('all','Ver diario completo')+'</article>';
 }
-function foodSummary(entries){
+function foodSummary(entries,complete){
  const total=entries.reduce((sum,l)=>sum+logTotal(l.parts||[]),0);
- return '<div class="diary-summary-head"><div><span class="eyebrow">TU ALIMENTACIÓN</span><h2>Resumen del día</h2></div></div>'+
+ return '<div class="diary-summary-head"><span class="eyebrow">TU ALIMENTACIÓN</span><div class="diary-summary-title"><h2>Resumen del día</h2>'+
+  '<label class="checkrow completed-toggle diary-complete"><input type="checkbox" id="dayComplete" '+(complete?'checked':'')+'>Día completo</label></div></div>'+
   '<div class="diary-chart-grid">'+diaryMacroChart(entries)+diaryEnergyChart(total)+diaryMealClock(entries)+'</div>';
 }
 function currentDay(){
@@ -405,8 +413,7 @@ function dayRecords(kind='all'){
  const sport=activities.length?activities.map(a=>'<div class="day-entry"><div><strong>'+htmlSafe(a.type||'Actividad')+'</strong><small>'+htmlSafe(a.note||'Actividad física')+'</small></div><strong>'+locale(a.minutes,1)+' min'+(Number.isFinite(a.activeKcal)?' · '+locale(a.activeKcal,0)+' kcal activas':'')+'</strong><button type="button" class="click sm" data-action="delete-activity" data-id="'+htmlSafe(a.id)+'">Eliminar</button></div>').join(''):
  '<div class="helper">Sin actividad registrada.</div>';
  const complete=(state.completeDays||[]).includes(selectedDate);
- const foodSection='<section class="section nutrition-overview food-records-section">'+foodSummary(dayLogs())+
-  '<label class="checkrow completed-toggle diary-complete"><input type="checkbox" id="dayComplete" '+(complete?'checked':'')+'>Día completo</label></section>';
+ const foodSection='<section class="section nutrition-overview food-records-section">'+foodSummary(dayLogs(),complete)+'</section>';
  const activitySection='<section class="section"><div class="section-head"><div><h2>Actividad física</h2><p>Sesiones y minutos reales registrados.</p></div><button type="button" class="click sm" data-action="add-activity">+ Actividad</button></div>'+
   '<div class="day-entries">'+sport+'</div></section>';
  return kind==='food'?foodSection:kind==='activity'?activitySection:foodSection+activitySection;
