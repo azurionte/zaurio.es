@@ -198,6 +198,15 @@ async function main(){
   assert.equal(art.cardsFit,true,'no inner scrolling in food diary');
   measured=await measure();
   assert.ok(measured.horizontalOverflow<=3,'nutrition horizontal overflow');
+  const chartGeometry=await page.evaluate(()=>{
+   const rect=s=>document.querySelector(s)?.getBoundingClientRect();
+   const track=rect('.diary-ring-track'),segment=rect('.diary-donut-segments circle');
+   const clock=rect('.diary-meal-clock'),quarter=rect('.diary-quadrant');
+   return {aligned:!segment||(Math.abs(track.x-segment.x)<2&&Math.abs(track.y-segment.y)<2),
+     filled:quarter.width>clock.width*.45&&quarter.height>clock.height*.45};
+  });
+  assert.equal(chartGeometry.aligned,true,'colored segments are concentric');
+  assert.equal(chartGeometry.filled,true,'clock quarters fill the circle');
   await page.screenshot({path:path.join(dir,name+'-nutrition.png'),fullPage:true});
   await page.locator('.food-record-card [data-action=edit-food]').first().click();
   assert.ok(await page.locator('#foodForm').isVisible(),'existing meal opens editable without losing it');

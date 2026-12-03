@@ -650,7 +650,7 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .diary-macro-mint{--pie:#6ce3b9;color:#b1fce0;stroke:var(--pie)}
 .diary-macro-violet{--pie:#c1a8ff;color:#e0d1ff;stroke:var(--pie)}
 .diary-macro-peach{--pie:#ffae82;color:#ffdbc8;stroke:var(--pie)}
-.diary-donut-segments{animation:diary-bloom .55s cubic-bezier(.19,.62,.34,1) both;transform-origin:52px 52px}
+.diary-donut-segments{animation:diary-bloom .55s cubic-bezier(.19,.62,.34,1) both}
 .diary-donut-caption{position:absolute;color:#e8f4ff;font-size:clamp(8px,1.5vw,13px);line-height:1;font-weight:700}
 .diary-macro-legend{margin:4px 0 3px;padding:0;display:grid;gap:2px;width:min(100%,140px);list-style:none}
 .diary-macro-legend li{display:grid;grid-template-columns:5px minmax(0,1fr) max-content;gap:3px;align-items:center;text-align:left;font-size:clamp(7.5px,1.1vw,10px);line-height:1.25}
@@ -665,7 +665,7 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .diary-gauge strong{color:#f5fbff;font-size:clamp(14px,3vw,28px);font-variant-numeric:tabular-nums}
 .diary-gauge small{color:#bdd3e6;font-size:clamp(7px,1.1vw,10px)}
 .diary-gauge-scale{display:flex;justify-content:space-between;width:min(96%,109px);color:#bacbdd;font-size:clamp(8px,1.3vw,11px);margin-top:-6px}
-.diary-meal-clock{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;border-radius:50%;overflow:hidden;isolation:isolate;box-shadow:0 0 0 2px #719bb965,0 5px 16px #111a3d6b}
+.diary-meal-clock{place-items:stretch;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;border-radius:50%;overflow:hidden;isolation:isolate;box-shadow:0 0 0 2px #719bb965,0 5px 16px #111a3d6b}
 .diary-quadrant{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-width:0;min-height:0;padding:0;border:0;box-shadow:none;background:var(--texture),var(--tone);color:#f6f9ff;font:inherit;line-height:1;font-weight:680;cursor:pointer;text-shadow:0 1px 2px #172438}
 .diary-quadrant:nth-child(odd){padding-left:12%}.diary-quadrant:nth-child(even){padding-right:12%}
 .diary-quadrant:nth-child(-n+2){padding-top:12%}.diary-quadrant:nth-child(n+3){padding-bottom:10%}
@@ -690,7 +690,7 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .food-card-edit:focus-visible{outline:2px solid #b5ffe0;outline-offset:-3px}
 .food-delete-button{position:relative;z-index:2;min-height:32px;padding:4px 8px;border-radius:9px;border:1px solid #e29b9c68;background:#493749;color:#ffd2d4;font:inherit;font-size:11px;cursor:pointer}
 .food-delete-button:hover,.food-delete-button:focus-visible{border-color:#ffb6bb;background:#65414e;color:#fff}
-@keyframes diary-bloom{from{opacity:0;scale:.74}to{opacity:1;scale:1}}
+@keyframes diary-bloom{from{opacity:0}to{opacity:1}}
 @keyframes diary-fill{from{stroke-dasharray:0 100}to{stroke-dasharray:var(--diary-gauge-progress) 100}}
 @media(max-width:480px){.diary-chart-grid{gap:4px}.diary-chart{padding:5px 2px}.diary-macro-legend li{gap:2px}.diary-chart .diary-detail-btn{min-height:30px}}
 @media(prefers-reduced-motion:reduce){.diary-donut-segments,.diary-gauge-fill{animation:none}}
