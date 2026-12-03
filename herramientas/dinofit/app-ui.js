@@ -295,8 +295,9 @@ const diaryMeals=[
 function diaryDetailButton(id,label){
  return '<button type="button" class="diary-detail-btn" data-action="diary-details" data-id="'+htmlSafe(id)+'" aria-controls="diary-details-panel" aria-expanded="'+(diaryDetails===id)+'">'+htmlSafe(label)+'</button>';
 }
-function diaryChartHead(title,actions){
- return '<div class="diary-chart-head"><h3>'+htmlSafe(title)+'</h3>'+actions+'</div>';
+function diaryChartHead(title,actions,compact=title){
+ const label=title===compact?htmlSafe(title):'<span class="diary-title-wide" aria-hidden="true">'+htmlSafe(title)+'</span><span class="diary-title-compact" aria-hidden="true">'+htmlSafe(compact)+'</span>';
+ return '<div class="diary-chart-head"><h3 aria-label="'+htmlSafe(title)+'">'+label+'</h3>'+actions+'</div>';
 }
 function diaryEye(id,label){
  const expanded=diaryDetails===id;
@@ -321,7 +322,7 @@ function diaryMacroChart(entries){
  }).join('');
  const caption=grams>0?'Macros':'Sin datos';
  return '<article class="diary-chart diary-chart-macros'+(diaryDetails==='nutrition'?' diary-card-open':'')+'">'+
-  diaryChartHead('Macronutrientes',diaryEye('nutrition','Detalle nutricional'))+
+  diaryChartHead('Macronutrientes',diaryEye('nutrition','Detalle nutricional'),'Macros')+
   '<div class="diary-plot diary-donut"><svg viewBox="0 0 104 104" role="group" aria-label="Macronutrientes por gramos">'+
   '<circle class="diary-ring-track" cx="52" cy="52" r="38"/>'+
   '<g class="diary-donut-segments" transform="translate(52 52)">'+arcs+'</g></svg>'+
@@ -375,12 +376,13 @@ function diaryMealClock(entries){
  const traceAngle=i=>-Math.PI/2+i*Math.PI/4;
  const tracePoint=angle=>[82.5*Math.sin(angle),-82.5*Math.cos(angle)].map(x=>x.toFixed(2)).join(' ');
  const trail=tracer<0?'':'<path class="diary-meal-trail" d="M'+tracePoint(traceAngle(tracer)+.07)+' A82.5 82.5 0 0 1 '+tracePoint(traceAngle(tracer+1)-.07)+'"/>';
- return '<article class="diary-chart diary-chart-clock'+(diaryDetails&&diaryDetails!=='nutrition'?' diary-card-open':'')+'">'+diaryChartHead('Reloj de comidas',diaryEye('all','Ver diario completo'))+
+ return '<article class="diary-chart diary-chart-clock'+(diaryDetails&&diaryDetails!=='nutrition'?' diary-card-open':'')+'">'+diaryChartHead('Reloj de comidas',diaryEye('all','Ver diario completo'),'Comidas')+
   '<div class="diary-meal-arc" role="group" aria-label="Registros por momento del día">'+
   '<svg viewBox="0 0 200 104" aria-hidden="true"><g transform="translate(100 98)">'+arcs+trail+'</g></svg>'+
   '<div class="diary-meal-steps">'+diaryMeals.map((meal,i)=>{
    const n=counts[i],tone=' diary-segment-'+meal.tone,label=n?n+(n===1?' registro':' registros'):'';
-   const copy='<span class="diary-meal-step-name">'+meal.label+'</span>'+(n?'<b>'+label+'</b>':'');
+   const copy='<span class="diary-meal-step-name">'+meal.label+'</span>'+(n?
+    '<b class="diary-count-wide" aria-hidden="true">'+label+'</b><b class="diary-count-compact" aria-hidden="true">'+n+'</b>':'');
    return n?'<button type="button" class="diary-meal-step'+tone+' is-logged" data-action="diary-details" data-id="'+meal.id+'" aria-expanded="'+(diaryDetails===meal.id)+'" aria-controls="diary-details-panel" aria-label="'+meal.label+': '+label+'">'+copy+'</button>':
     '<span class="diary-meal-step'+tone+'" data-id="'+meal.id+'" aria-label="'+meal.label+': sin registros">'+copy+'</span>';
   }).join('')+'</div></div></article>';
