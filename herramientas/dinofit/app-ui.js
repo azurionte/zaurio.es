@@ -245,6 +245,8 @@ function mealIcon(meal){
 function foodEmojis(entry){
  const pictures=[],parts=Array.isArray(entry?.parts)?entry.parts:[];
  const pictureForId=id=>{
+  const name=String(food(id)?.name||entry?.title||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(/banana|platano/.test(id)||id==='mercadona-3819'||/\b(?:banana|platano)\b/.test(name))return '🍌';
   if(id.startsWith('burger-'))return '🍔';
   return ({chicken:'🍗',beef:'🥩',egg:'🥚',cheese:'🧀',coffee:'☕',milk:'🥛',cola:'🥤',
    flan:'🍮',yopro:'🥛','activia-cereales':'🥣',yogurt:'🥛','yogurt-berries':'🫐',
@@ -268,20 +270,67 @@ function foodPicture(entry,kind='plate'){
  return '<span class="'+(kind==='sticker'?'food-sticker-icons':'food-picture-icons')+'" aria-hidden="true">'+
   foodEmojis(entry).map(emoji=>'<span>'+htmlSafe(emoji)+'</span>').join('')+'</span>';
 }
-function foodSummary(){
- const entries=dayLogs(),total=entries.reduce((sum,l)=>sum+logTotal(l.parts||[]),0);
- const groups=['Desayuno','Comida','Merienda','Cena','Otro'];
- const byMeal=groups.map(meal=>({meal,entries:entries.filter(e=>e.meal===meal)})).filter(x=>x.entries.length);
- return '<div class="nutrition-overview-head"><div><span class="eyebrow">TU ALIMENTACIÓN</span><h2>Tu diario de comidas</h2>'+
-  '<p>'+htmlSafe(readableDate(selectedDate))+'</p></div>'+
-  '<div class="nutrition-total"><strong>'+locale(total,0)+'</strong><span>kcal anotadas</span></div></div>'+
-  (byMeal.length?'<div class="meal-summary">'+byMeal.map(g=>{
-   const kcal=g.entries.reduce((sum,l)=>sum+logTotal(l.parts||[]),0);
-   const share=total>0?clamp(kcal/total*100,0,100):0;
-   return '<div class="meal-slice tone-'+foodTone(g.meal)+'"><div class="meal-slice-top"><span class="meal-slice-emoji" aria-hidden="true">'+mealIcon(g.meal)+'</span>'+
-    '<div><span>'+htmlSafe(g.meal)+'</span><strong>'+locale(kcal,0)+' kcal</strong></div><small>'+g.entries.length+' '+(g.entries.length===1?'registro':'registros')+'</small></div>'+
-    '<div class="meal-track" aria-label="'+locale(share,0)+' por ciento de las calorías registradas"><span style="width:'+share.toFixed(2)+'%"></span></div></div>';
-  }).join('')+'</div>':'');
+let diaryDetails=null;
+const diaryMeals=[
+ {id:'Desayuno',tone:'morning',icon:'🌤️',face:'◕‿◕',label:'Desayuno'},
+ {id:'Comida',tone:'noon',icon:'☀️',face:'•ᴗ•',label:'Almuerzo'},
+ {id:'Merienda',tone:'dusk',icon:'🌇',face:'◕◡◕',label:'Merienda'},
+ {id:'Cena',tone:'night',icon:'🌙',face:'◡‿◡',label:'Cena'}
+];
+function diaryDetailButton(id,label){
+ return '<button type="button" class="diary-detail-btn" data-action="diary-details" data-id="'+htmlSafe(id)+'" aria-controls="diary-details-panel" aria-expanded="'+(diaryDetails===id)+'">'+htmlSafe(label)+'</button>';
+}
+function diaryMacroChart(entries){
+ const parts=entries.flatMap(e=>e.parts||[]),extra=entries.filter(e=>!(e.parts||[]).length).length;
+ const summary=new Map(dfNutritionSummary(parts,extra).map(item=>[item.key,item]));
+ const macros=[['protein','Proteínas','mint'],['carbs','Hidratos','violet'],['fat','Grasas','peach']].map(([key,label,tone])=>({
+  ...summary.get(key),label,tone
+ }));
+ const grams=macros.reduce((sum,m)=>sum+(m.total??0),0),partial=entries.length>0&&macros.some(m=>m.known<m.count);
+ let offset=0;
+ const segments=macros.filter(m=>m.total>0).map(m=>{
+  const share=m.total/grams*100,start=offset;offset+=share;
+  return '<circle class="diary-macro-'+m.tone+'" cx="52" cy="52" r="39" pathLength="100" fill="none" stroke-dasharray="'+share.toFixed(5)+' '+(100-share).toFixed(5)+'" stroke-dashoffset="'+(-start).toFixed(5)+'"/>';
+ }).join('');
+ const caption=partial?'Datos parciales':grams>0?'Reparto en gramos':entries.length?'Sin datos de macros':'Sin alimentos';
+ return '<article class="diary-chart diary-chart-macros"><h3>Macronutrientes</h3>'+
+  '<div class="diary-plot diary-donut"><svg viewBox="0 0 104 104" aria-hidden="true"><circle class="diary-ring-track" cx="52" cy="52" r="39"/>'+
+  '<g class="diary-donut-segments" transform="rotate(-90 52 52)">'+segments+'</g></svg><span class="diary-donut-caption">Macros</span></div>'+
+  '<span class="diary-chart-caption">'+caption+'</span><ul class="diary-macro-legend">'+macros.map(m=>'<li class="diary-macro-'+m.tone+'"><i aria-hidden="true"></i><span>'+m.label+'</span><b>'+
+   (m.total==null?'—':htmlSafe(locale(m.total,1)+' g'))+'</b></li>').join('')+'</ul>'+
+  diaryDetailButton('nutrition','Detalle nutricional')+'</article>';
+}
+function diaryEnergyChart(total){
+ const reading=weightsUntil().filter(w=>Number.isFinite(w.bmr)&&w.bmr>0).at(-1);
+ const reference=reading?.bmr;
+ const tracked=Number.isFinite(reference)&&reference>0;
+ const pct=tracked?clamp(total/reference*100,0,100):0;
+ const arc='M 10 54 A 44 44 0 0 1 98 54';
+ const label=locale(total,0)+' kcal registradas'+(tracked?' de '+locale(reference,0)+' kcal de metabolismo basal':'');
+ return '<article class="diary-chart diary-chart-energy"><h3>Calorías</h3>'+
+  '<div class="diary-plot diary-gauge" role="img" aria-label="'+htmlSafe(label)+'"><svg viewBox="0 0 108 70" aria-hidden="true">'+
+   '<defs><linearGradient id="diary-energy-spectrum"><stop stop-color="#59e6ab"/><stop offset=".48" stop-color="#c5e977"/><stop offset=".72" stop-color="#ffc16b"/><stop offset="1" stop-color="#ff707a"/></linearGradient></defs>'+
+   '<path class="diary-gauge-track" d="'+arc+'"/>'+(pct>0?'<path class="diary-gauge-fill" style="--diary-gauge-progress:'+pct.toFixed(3)+'" pathLength="100" stroke="url(#diary-energy-spectrum)" d="'+arc+'"/>':'')+
+   '</svg><span><strong>'+locale(total,0)+'</strong><small>kcal registradas</small></span></div>'+
+   (tracked?'<div class="diary-gauge-scale"><span>0</span><span>'+locale(reference,0)+'</span></div>'+
+    '<span class="diary-chart-caption">Metabolismo basal'+(reading.date!==selectedDate?' · '+htmlSafe(shortDate(reading.date)):'')+(total>reference?' · <b>+'+locale(total-reference,0)+' kcal</b>':'')+'</span>'
+    :'<span class="diary-chart-caption">Sin dato de metabolismo basal</span>')+
+   '</article>';
+}
+function diaryMealClock(entries){
+ const count=diaryMeals.filter(k=>entries.some(e=>e.meal===k.id)).length;
+ return '<article class="diary-chart diary-chart-clock"><h3>Reloj de comidas</h3><div class="diary-plot diary-meal-clock" role="group" aria-label="Registros por momento del día">'+
+  diaryMeals.map(meal=>{
+   const n=entries.filter(e=>e.meal===meal.id).length,reading=n?n+(n===1?' registro':' registros'):'Sin registrar';
+   return '<button type="button" class="diary-quadrant diary-'+meal.tone+(n?' is-logged':'')+'" data-action="diary-details" data-id="'+meal.id+'" aria-controls="diary-details-panel" aria-expanded="'+(diaryDetails===meal.id)+'" aria-label="'+meal.label+': '+reading+'">'+
+    '<span class="diary-time-icon" aria-hidden="true">'+meal.icon+'</span><span class="diary-time-face" aria-hidden="true">'+meal.face+'</span><small>'+meal.label+'</small><b aria-hidden="true">'+(n?'✓ '+n:'–')+'</b></button>';
+  }).join('')+'</div><span class="diary-chart-caption">'+(count?count+' de 4 con registros':'Sin comidas registradas')+'</span>'+
+  diaryDetailButton('all','Ver diario completo')+'</article>';
+}
+function foodSummary(entries){
+ const total=entries.reduce((sum,l)=>sum+logTotal(l.parts||[]),0);
+ return '<div class="diary-summary-head"><div><span class="eyebrow">TU ALIMENTACIÓN</span><h2>Resumen del día</h2></div></div>'+
+  '<div class="diary-chart-grid">'+diaryMacroChart(entries)+diaryEnergyChart(total)+diaryMealClock(entries)+'</div>';
 }
 function currentDay(){
  let out='<div class="view-head"><span class="eyebrow">TU SEGUIMIENTO</span><h1>Tu día · '+htmlSafe(readableDate(selectedDate))+'</h1><p>Elige una fecha y utiliza las tarjetas para cambiar de área.</p></div>';
@@ -290,7 +339,7 @@ function currentDay(){
  out+=dashboardCards()+'<div id="dashboard-panel" role="tabpanel" aria-labelledby="dashboard-tab-'+dashboardArea+'" class="dashboard-panel">';
  if(dashboardArea==='composition')out+=metricGrid();
  else if(dashboardArea==='goal')out+=goalDashboard()+dayRecords('activity');
- else if(dashboardArea==='nutrition')out+=dayRecords('food')+quickFoods();
+ else if(dashboardArea==='nutrition')out+=dayRecords('food')+quickFoods()+foodDiaryDetails();
  else out+='<div class="section-head quick-weights"><div><h2>Pesadas y proyección</h2><p>Tu evolución medida, con acceso a los modelos de seguimiento.</p></div><button type="button" class="click sm" data-action="weight-new">+ Registrar peso</button></div>'+weightGraph();
  return out+'</div>';
 }
@@ -305,15 +354,10 @@ function quickFoods(groups=[]){
   const action=r.tupperId? 'data-action="pantry2-eat-tupper" data-id="'+htmlSafe(r.tupperId)+'" data-date="'+htmlSafe(selectedDate)+'"':
    r.foodId?'data-action="add-pantry-food" data-id="'+htmlSafe(r.foodId)+'"':
    'data-action="add-food" data-recipe="'+htmlSafe(r.id)+'"';
-  const adjustable=!r.tupperId&&r.parts.length===1&&drinkStockUnitsPerMl(food(r.parts[0][0]));
-  const tile='<button class="food-button illustrated-quick" type="button" '+action+' aria-label="'+htmlSafe(['Añadir '+title,kcal,availability].filter(Boolean).join(' · '))+'">'+
+  return '<button class="food-button illustrated-quick" type="button" '+action+' aria-label="'+htmlSafe(['Añadir '+title,kcal,availability].filter(Boolean).join(' · '))+'">'+
    '<span class="food-top"><span class="quick-pictures">'+foodPicture(mock,'sticker')+
    (kcal?'<span class="quick-kcal">'+htmlSafe(kcal)+'</span>':'')+'</span><span class="quick-plus" aria-hidden="true">+</span></span>'+
    '<span class="quick-copy"><strong>'+htmlSafe(title)+'</strong>'+(availability?'<small class="quick-availability">'+htmlSafe(availability)+'</small>':'')+'</span></button>';
-  if(!adjustable)return tile;
-  const target=r.foodId?'data-id="'+htmlSafe(r.foodId)+'"':'data-recipe="'+htmlSafe(r.id)+'"';
-  return '<div class="quick-drink-tile">'+tile+'<button type="button" class="quick-drink-adjust" data-action="adjust-quick-drink" '+target+
-   ' aria-label="'+htmlSafe('Ajustar cantidad de '+r.name)+'">Ajustar cantidad</button></div>';
  };
  return '<section class="section quick-foods-section"><div class="section-head"><div><span class="eyebrow">A UN TOQUE</span><h2>¿Qué has comido?</h2><p>Registra un tupper, un tentempié o una bebida de tu despensa.</p></div></div>'+
   (stocked.length?stocked.map(g=>'<div class="quick-group food-group-'+g.id+'">'+
@@ -324,35 +368,45 @@ function quickFoods(groups=[]){
 function foodPartsCaption(entry){
  const parts=Array.isArray(entry.parts)?entry.parts:[];
  if(!parts.length)return 'Registro personalizado';
- if(parts.length>=3)return parts.length+' ingredientes registrados · pulsa Editar para verlos';
+ if(parts.length>=3)return parts.length+' ingredientes registrados · toca la tarjeta para verlos';
  return parts.map(part=>{
   const f=food(part.foodId),name=f?.name||part.foodId;
   const unit=f?.unit==='g'?'g':f?.unit==='ml'?'ml':'ud';
   return name+' · '+locale(part.qty,part.qty%1===0?0:1)+' '+unit;
  }).join(' · ');
 }
-function dayRecords(kind='all'){
- const entries=dayLogs().sort((a,b)=>(a.meal||'').localeCompare(b.meal||'')),activities=getActivity(selectedDate);
- const body=entries.length?entries.map(entry=>{
-  const tone=foodTone(entry.meal);
+function foodDiaryDetails(){
+ if(!diaryDetails)return '<section id="diary-details-panel" hidden></section>';
+ const entries=dayLogs().sort((a,b)=>(a.meal||'').localeCompare(b.meal||''));
+ if(diaryDetails==='nutrition'){
+  const markup=dfNutritionTotalsMarkup(entries.flatMap(e=>e.parts||[]),entries.filter(e=>!(e.parts||[]).length).length,'Información nutricional del día');
+  return '<section id="diary-details-panel" tabindex="-1" aria-label="Información nutricional">'+
+   (markup?markup.replace('<details ','<details open '):'<div class="section empty">Aún no hay datos nutricionales para esta fecha.</div>')+'</section>';
+ }
+ const visible=diaryDetails==='all'?entries:entries.filter(e=>e.meal===diaryDetails);
+ const body=visible.length?visible.map(entry=>{
+  const tone=foodTone(entry.meal),name=htmlSafe(entry.title||'Comida'),id=htmlSafe(entry.id);
   return '<article role="listitem" class="food-record-card tone-'+tone+'">'+
    '<div class="food-card-art">'+foodPicture(entry)+'<span class="food-art-spark" aria-hidden="true">✦</span></div>'+
    '<div class="food-card-content"><span class="food-meal-tag">'+mealIcon(entry.meal)+' '+htmlSafe(entry.meal||'Otro')+'</span>'+
-    '<h3>'+htmlSafe(entry.title||'Comida')+'</h3><p>'+htmlSafe(foodPartsCaption(entry))+'</p></div>'+
+    '<h3>'+name+'</h3><p>'+htmlSafe(foodPartsCaption(entry))+'</p></div>'+
    '<div class="food-card-bottom"><strong>'+locale(logTotal(entry.parts||[]),0)+' <small>kcal</small></strong>'+
-    '<button type="button" class="food-edit-button" data-action="edit-food" data-id="'+htmlSafe(entry.id)+'" aria-label="Editar '+htmlSafe(entry.title||'comida')+'">Editar <span aria-hidden="true">✎</span></button></div></article>';
- }).join(''):'<div class="empty">Aún no hay comidas registradas para esta fecha. Puedes añadirlas debajo.</div>';
+    '<button type="button" class="food-delete-button" data-action="delete-food" data-id="'+id+'" aria-label="Eliminar '+name+'">Eliminar</button></div>'+
+   '<button type="button" class="food-card-edit" data-action="edit-food" data-id="'+id+'" aria-label="Ver detalles y editar '+name+'"></button></article>';
+ }).join(''):'<div class="empty">Sin registros para este momento del día.</div>';
+ const title=diaryDetails==='all'?'Alimentos registrados':diaryMeals.find(m=>m.id===diaryDetails)?.label||'Alimentos registrados';
+ return '<section id="diary-details-panel" tabindex="-1" class="section food-records-section" aria-label="'+htmlSafe(title)+'">'+
+  '<div class="food-diary-heading"><div><h3>'+htmlSafe(title)+'</h3><p>Toca una tarjeta para ver o editar los detalles.</p></div>'+
+   diaryDetailButton(diaryDetails,'Ocultar detalle')+'</div>'+
+  '<div class="food-record-grid" role="list">'+body+'</div></section>';
+}
+function dayRecords(kind='all'){
+ const activities=getActivity(selectedDate);
  const sport=activities.length?activities.map(a=>'<div class="day-entry"><div><strong>'+htmlSafe(a.type||'Actividad')+'</strong><small>'+htmlSafe(a.note||'Actividad física')+'</small></div><strong>'+locale(a.minutes,1)+' min'+(Number.isFinite(a.activeKcal)?' · '+locale(a.activeKcal,0)+' kcal activas':'')+'</strong><button type="button" class="click sm" data-action="delete-activity" data-id="'+htmlSafe(a.id)+'">Eliminar</button></div>').join(''):
  '<div class="helper">Sin actividad registrada.</div>';
  const complete=(state.completeDays||[]).includes(selectedDate);
- const foodSection='<section class="section nutrition-overview food-records-section">'+foodSummary()+
-  dfNutritionTotalsMarkup(entries.flatMap(e=>e.parts||[]),entries.filter(e=>!(e.parts||[]).length).length,'Información nutricional del día')+
-  '<div class="food-diary-heading"><div><h3>Alimentos registrados</h3><p>Pulsa Editar para ajustar cualquier entrada.</p></div>'+
-  '<label class="checkrow completed-toggle"><input type="checkbox" id="dayComplete" '+(complete?'checked':'')+'>Día completo</label></div>'+
-  '<div class="food-record-grid" role="list">'+body+'</div>'+
-  '<div class="nutrition-foot"><span class="nutrition-foot-star" aria-hidden="true">✦</span><span>'+
-  (complete?'Día marcado como completo.':'Registro en curso: puede que todavía falten comidas.')+
-  ' Las calorías son orientativas y las barras muestran el reparto de lo anotado.</span></div></section>';
+ const foodSection='<section class="section nutrition-overview food-records-section">'+foodSummary(dayLogs())+
+  '<label class="checkrow completed-toggle diary-complete"><input type="checkbox" id="dayComplete" '+(complete?'checked':'')+'>Día completo</label></section>';
  const activitySection='<section class="section"><div class="section-head"><div><h2>Actividad física</h2><p>Sesiones y minutos reales registrados.</p></div><button type="button" class="click sm" data-action="add-activity">+ Actividad</button></div>'+
   '<div class="day-entries">'+sport+'</div></section>';
  return kind==='food'?foodSection:kind==='activity'?activitySection:foodSection+activitySection;

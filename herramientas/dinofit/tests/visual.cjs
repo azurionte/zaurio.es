@@ -174,24 +174,26 @@ async function main(){
    }
    await page.setViewportSize({width,height});
   }
-  assert.equal(await page.locator('.food-record-card').count(),6,'six illustrated food cards');
+  assert.ok(await page.locator('[data-action="diary-details"][data-id="Cena"]').isVisible(),'meal clock exposes dinner');
+  for(const name of ['macros','energy','clock'])assert.ok(await page.locator('.diary-chart-'+name).isVisible());
+  await page.locator('[data-action="diary-details"][data-id="all"]').click();
+  assert.equal(await page.locator('.food-record-card').count(),6,'six food cards after opening records');
   assert.equal(await page.locator('.plate-gallery').count(),0,'duplicate gallery must not render');
   assert.equal(await page.locator('.nutrition-overview').count(),1,'one panel contains summary and food diary');
   assert.equal(await page.locator('.food-record-card [data-action=edit-food]').count(),6,'one editable item for each meal log');
-  assert.equal(await page.locator('.meal-slice').count(),3,'three colored meal groups');
+  assert.equal(await page.locator('[data-action="diary-details"][data-id="Desayuno"]').count(),1,'breakfast in meal clock');
   assert.equal(await page.locator('.food-record-card.tone-lunch').count(),2,'lunch has two food cards');
   assert.ok((await page.locator('.nutrition-overview').innerText()).includes('825'),'daily calories preserved');
   const art=await page.evaluate(()=>({
    icons:document.querySelector('.food-record-card.tone-lunch .food-picture-icons')?.innerText,
    burgerIcons:[...document.querySelectorAll('.food-record-card')].find(card=>card.querySelector('h3')?.textContent==='2 burgers de pollo + salteados')?.querySelector('.food-picture-icons')?.innerText,
-   toneA:getComputedStyle(document.querySelector('.meal-slice.tone-lunch')).borderColor,
-   toneB:getComputedStyle(document.querySelector('.meal-slice.tone-other')).borderColor,
+
    nutritionFits:document.querySelector('.nutrition-overview').scrollHeight<=document.querySelector('.nutrition-overview').clientHeight+2,
    cardsFit:document.querySelector('.food-record-grid').scrollHeight<=document.querySelector('.food-record-grid').clientHeight+2
   }));
   assert.ok(art.icons?.includes('🍗'),'chicken shown as food illustration');
   assert.ok(art.burgerIcons?.includes('🍔'),'burger illustration exists');
-  assert.notEqual(art.toneA,art.toneB,'meal groups have distinct accent colors');
+
   assert.equal(art.nutritionFits,true,'no inner scrolling in nutrition area');
   assert.equal(art.cardsFit,true,'no inner scrolling in food diary');
   measured=await measure();
@@ -200,30 +202,22 @@ async function main(){
   await page.locator('.food-record-card [data-action=edit-food]').first().click();
   assert.ok(await page.locator('#foodForm').isVisible(),'existing meal opens editable without losing it');
   await page.locator('[data-action=close-modal]').first().click();
-  await page.locator('[data-recipe=activia]').click();
-  assert.ok(await page.locator('#foodForm').isVisible());
-  assert.equal(await page.locator('#foodSuggestedMeal').innerText(),'Merienda','an available yogurt is inferred as a snack');
-  assert.equal(await page.locator('#foodForm select[name=meal]').isVisible(),false,'quick add must not ask for a meal category');
-  await page.locator('.food-meal-adjust summary').click();
-  assert.equal(await page.locator('#foodForm select[name=meal]').isVisible(),true,'manual correction is available when requested');
-  await page.locator('#foodForm select[name=meal]').selectOption('Comida');
-  assert.equal(await page.locator('#foodSuggestedMeal').innerText(),'Comida','manual override wins');
-  await page.locator('[data-action=close-modal]').first().click();
   const initialFoodLogs=await page.evaluate(()=>structuredClone(state.logs));
-  await page.evaluate(()=>{
-   state.logs=[];selectedDate='2026-04-18';render();
-  });
+  await page.locator('[data-recipe=activia]').click();
+  assert.equal(await page.locator('#foodForm').count(),0,'yogurt registers directly');
+  assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Merienda','yogurt is inferred as a snack');
+  assert.equal(await page.evaluate(()=>state.logs.length),initialFoodLogs.length+1);
+  const added=await page.evaluate(()=>state.logs.at(-1).id);
+  await page.locator('[data-action=delete-food][data-id="'+added+'"]').click();
+  assert.ok(await page.locator('[data-action=confirm-in-app]').isVisible(),'delete shows an in-app confirmation');
+  assert.equal(await page.evaluate(()=>state.logs.length),initialFoodLogs.length+1);
+  await page.locator('[data-action=confirm-in-app]').click();
+  assert.equal(await page.evaluate(()=>state.logs.length),initialFoodLogs.length);
+  await page.evaluate(()=>{state.logs=[];selectedDate='2026-04-18';render();});
   await page.locator('[data-recipe=coffee]').click();
-  assert.equal(await page.locator('#foodSuggestedMeal').innerText(),'Desayuno','first coffee is suggested as breakfast');
-  await page.locator('#foodForm [name=date]').fill('2026-04-19');
-  assert.equal(await page.locator('#foodSuggestedMeal').innerText(),'Desayuno','suggestion recalculates for changed date');
-  await page.locator('[data-action=close-modal]').first().click();
-  await page.evaluate(()=>{
-   state.logs=[{id:'breakfast',date:'2026-04-18',meal:'Desayuno',title:'Café',parts:[makePart('coffee',1)]}];render();
-  });
+  assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Desayuno','first coffee is recorded as breakfast');
   await page.locator('[data-recipe=coffee]').click();
-  assert.equal(await page.locator('#foodSuggestedMeal').innerText(),'Merienda','second coffee is suggested as snack');
-  await page.locator('[data-action=close-modal]').first().click();
+  assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Merienda','second coffee is recorded as snack');
   await page.evaluate(({logs,pantry})=>{state.logs=logs;state.pantry=pantry;render();},{logs:initialFoodLogs,pantry:stockBeforeQuickChecks});
   // Test a browser left open overnight, without affecting any real user data.
   await page.evaluate(()=>{
@@ -234,7 +228,7 @@ async function main(){
   assert.equal(await page.locator('#globalDate').inputValue(),'2026-04-19','new day selected automatically');
   assert.equal(await page.locator('.food-record-card').count(),0,'yesterday food must not appear on the new day');
   assert.equal(await page.locator('.plate-gallery').count(),0,'duplicate gallery never appears');
-  assert.ok((await page.locator('#dashboard-panel').innerText()).includes('Aún no hay comidas registradas'));
+  assert.ok((await page.locator('#dashboard-panel').innerText()).includes('Sin registros para este momento'));
   await page.evaluate(()=>selectCalendarDay('2026-04-18'));
   assert.equal(await page.locator('.food-record-card').count(),6,'yesterday records remain accessible');
   // An explicit historical view remains selected when midnight arrives.
@@ -327,6 +321,7 @@ async function main(){
   assert.equal(await page.evaluate(()=>DinoPantry.stock('chicken').qty),309.5,'no double debit');
   const mealId=await page.evaluate(()=>state.logs.find(x=>x.pantryTupperId)?.id);
   const tupperId=await page.evaluate(id=>state.logs.find(x=>x.id===id)?.pantryTupperId,mealId);
+  if(!await page.locator('.food-record-grid').isVisible())await page.locator('[data-action="diary-details"][data-id="all"]').click();
   assert.equal(await page.locator('.food-record-grid .food-record-card').filter({hasText:'Solo pechuga de pollo'}).count(),1,'actual tupper type appears in the food diary');
   await page.locator('[data-action="edit-food"][data-id="'+mealId+'"]').click();
   await page.locator('#foodForm [data-food-id="chicken"]').fill('140');

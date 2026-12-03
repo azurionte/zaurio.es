@@ -1,10 +1,10 @@
 
 const DRINK_STEP_ML=50, DRINK_DEFAULT_ML=250;
-let drinkPour=null;
+let drinkPour=null, dinoConfirmPending=null;
 function closeModal(){
  const mount=$('#modalMount');if(!mount)return;
  const restore=drinkPour?.trigger;
- drinkPour=null;mount.hidden=true;mount.innerHTML='';openModalType='';formEntryId=null;
+ drinkPour=null;dinoConfirmPending=null;mount.hidden=true;mount.innerHTML='';openModalType='';formEntryId=null;
  if(restore?.isConnected)restore.focus();
 }
 function renderModal(title,body,footer=''){
@@ -15,6 +15,14 @@ function renderModal(title,body,footer=''){
  (footer?'<div class="modal-bottom">'+footer+'</div>':'')+'</div></div>';
  mount.hidden=false;
  mount.querySelector('input:not([type=hidden]),textarea,select,button')?.focus();
+}
+function confirmInDinoFit({title,message,accept='Eliminar',run}){
+ dinoConfirmPending=run;
+ openModalType='confirm';
+ renderModal(title,'<p class="helper">'+htmlSafe(message)+'</p>',
+  '<div class="tools" style="justify-content:flex-end"><button type="button" class="click" data-action="close-modal">Cancelar</button>'+
+  '<button type="button" class="click danger" data-action="confirm-in-app">'+htmlSafe(accept)+'</button></div>');
+ $('#modalMount')?.querySelector('[data-action="close-modal"]')?.focus?.();
 }
 function openWeightModal(date=selectedDate){
  const current=weightForDay(date);openModalType='weight';
@@ -236,13 +244,13 @@ function showFoodAdded(entry){
  layer.classList.add('play');
  addSparkleTimer=setTimeout(()=>{layer.classList.remove('play');layer.hidden=true;layer.innerHTML=''},1580);
 }
-function addQuickServing({recipe=null,foodId=null}){
+function addQuickServing({recipe=null,foodId=null,trigger=null}){
  const choice=recipe||(foodId?pantry2QuickProduct(foodId):null);
  if(!choice)throw Error('No quedan existencias suficientes.');
  const f=choice.parts.length===1?food(choice.parts[0][0]):null;
- const serving=drinkStockUnitsPerMl(f)?[drinkPart(f,DRINK_DEFAULT_ML)]:choice.parts;
- if(!pantry2HasStock(serving))throw Error(drinkStockUnitsPerMl(f)?'Quedan menos de 250 ml. Usa Ajustar cantidad.':'No quedan existencias suficientes.');
- const parts=serving.map(([id,qty])=>makePart(id,qty));
+ if(drinkStockUnitsPerMl(f))return openDrinkGlass(f,trigger,{recipe});
+ if(!pantry2HasStock(choice.parts))throw Error('No quedan existencias suficientes.');
+ const parts=choice.parts.map(([id,qty])=>makePart(id,qty));
  return saveFoodEntry({date:selectedDate,parts,recipe,title:choice.name,meal:inferFoodMeal(selectedDate,parts,recipe)});
 }
 function saveFoodEntry({date,parts,recipe,previous,meal,note,title}){
@@ -273,11 +281,14 @@ function saveActivity(form){
 function saveProfile(form){
  const values=new FormData(form),name=String(values.get('profileName')||'').trim(),w=String(values.get('targetWeight')||'').trim();
  const h=String(values.get('height')||'').trim(),start=String(values.get('trackingStartDate')||'');
+
  if(!name||name.length>80)throw Error('Nombre inválido.');
  if(start&&!dateValid(start))throw Error('Fecha de inicio inválida.');
  if(w&&(!isNumber(asNum(w))||asNum(w)<20||asNum(w)>500))throw Error('Objetivo inválido.');
  if(h&&(!isNumber(asNum(h))||asNum(h)<100||asNum(h)>250))throw Error('Altura inválida.');
- state.profile.name=name;state.profile.targetWeight=w?asNum(w):null;state.profile.height=h?asNum(h):null;
+
+ state.profile.name=name;state.profile.targetWeight=w?asNum(w):null;
+ state.profile.height=h?asNum(h):null;
  if(start)state.trackingStartDate=start;
  $('#identityName').textContent=name;$('#avatarLetter').textContent=name[0].toUpperCase();
  changed('Perfil actualizado.');
@@ -344,28 +355,45 @@ async function actionHandler(event){
    case 'weight-new':openWeightModal(selectedDate);break;
    case 'weight-edit':openWeightModal(button.dataset.date);break;
    case 'close-modal':closeModal();break;
-   case 'add-food':addQuickServing({recipe:RECIPES.find(x=>x.id===button.dataset.recipe)});break;
-   case 'add-pantry-food':addQuickServing({foodId:button.dataset.id});break;
-   case 'adjust-quick-drink':{
-    const recipe=RECIPES.find(x=>x.id===button.dataset.recipe);
-    const f=food(button.dataset.id||recipe?.parts[0]?.[0]);
-    if(drinkStockUnitsPerMl(f))openDrinkGlass(f,button,{recipe});
+   case 'confirm-in-app':{
+    const run=dinoConfirmPending;
+    closeModal();
+    if(run)await run();
     break;
    }
+   case 'diary-details':{
+    const id=button.dataset.id;
+    if(!['all','nutrition','Desayuno','Comida','Merienda','Cena'].includes(id))break;
+    diaryDetails=diaryDetails===id?null:id;
+    render();
+    const trigger=$$('[data-action="diary-details"]').find(el=>el.dataset.id===id);
+    if(diaryDetails)$('#diary-details-panel')?.focus?.();
+    else trigger?.focus?.();
+    break;
+   }
+   case 'add-food':addQuickServing({recipe:RECIPES.find(x=>x.id===button.dataset.recipe),trigger:button});break;
+   case 'add-pantry-food':addQuickServing({foodId:button.dataset.id,trigger:button});break;
    case 'drink-less':adjustDrinkGlass(-DRINK_STEP_ML);break;
    case 'drink-more':adjustDrinkGlass(DRINK_STEP_ML);break;
    case 'drink-drink':saveDrinkGlass();break;
    case 'edit-food':openFoodModal(null,button.dataset.id);break;
    case 'delete-food':{
-    const id=button.dataset.id;
-    if(!confirm('¿Eliminar esta entrada de comida?'))return;
-    state.logs=state.logs.filter(x=>x.id!==id);
-    closeModal();changed('Entrada eliminada.');break;
+    const id=button.dataset.id,entry=state.logs.find(x=>x.id===id);
+    if(!entry)break;
+    confirmInDinoFit({title:'Eliminar registro',message:'Se eliminará «'+(entry.title||'Comida')+'» del diario.',run:()=>{
+     if(!state.logs.some(x=>x.id===id))return;
+     state.logs=state.logs.filter(x=>x.id!==id);
+     changed('Entrada eliminada.');
+    }});
+    break;
    }
    case 'add-activity':openActivityModal();break;
    case 'delete-activity':{
-    if(!confirm('¿Eliminar esta actividad?'))return;
-    state.activities=(state.activities||[]).filter(x=>x.id!==button.dataset.id);changed('Actividad eliminada.');break;
+    const id=button.dataset.id;
+    confirmInDinoFit({title:'Eliminar actividad',message:'La actividad dejará de aparecer en tu diario.',run:()=>{
+     state.activities=(state.activities||[]).filter(x=>x.id!==id);changed('Actividad eliminada.');
+    }});
+    break;
    }
    case 'save':await persistNow()?toast('Sincronizado.'):toast('No se pudo sincronizar.');break;
    case 'import-paste':await importFromText();break;

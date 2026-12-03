@@ -138,7 +138,7 @@ async function checkDiary(){
  const logTupper=id=>click({action:'pantry2-eat-tupper',date:'2026-11-23',id});
  await click({action:'dashboard-tab',tab:'nutrition'});
  let view=content();
- assert.match(view,/<div class="nutrition-total"><strong>88<\/strong>/,'opening kcal preserves existing calories');
+ assert.match(view,/aria-label="88 kcal registradas"/,'opening kcal preserves existing calories');
  assert.doesNotMatch(view,/Tuppers disponibles|Aún planificado|Preparación posterior/,'no standalone list, planned or later meals');
  assert.match(view,/¿Qué has comido\?[\s\S]*?data-action="pantry2-eat-tupper"/,'actual quick choices appear inside the existing section');
  assert.equal(cardCount(),3,'identical preparations collapse; other recipes and different piece counts remain distinct');
@@ -179,8 +179,9 @@ async function checkDiary(){
  assert.equal(cardCount(),3,'same type stays visible while a portion remains');
  assert.equal(run('state.logs.at(-1).pantryTupperId'),normal);
  assert.equal(run('state.logs.at(-1).date'),'2026-11-23');
- assert.match(content().split('<div class="food-record-grid"')[1].split('<div class="nutrition-foot"')[0],/<h3>Pollo con verduras<\/h3>/,'consumed tupper appears in the existing diary by name');
- assert.match(content(),/<div class="nutrition-total"><strong>218<\/strong>/,'the existing calories and consumed portion are counted');
+ await click({action:'diary-details',id:'all'});
+ assert.match(content().split('<div class="food-record-grid"')[1],/Pollo con verduras/,'consumed tupper appears when the diary opens');
+ assert.match(content(),/aria-label="218 kcal registradas"/,'the existing calories and consumed portion are counted');
  await logTupper(normal);
  assert.equal(run('state.logs.length'),2,'stale double tap cannot log the same portion twice');
  await logTupper(duplicate);
@@ -222,7 +223,7 @@ async function checkDiary(){
  const drinks=content().split('food-group-drinks')[1];
  assert.match(drinks,/<h3>Bebidas<\/h3>[\s\S]*?data-recipe="cacaolat"[\s\S]*?≈ 133 kcal[\s\S]*?Vaso de Cacaolat 0% · 250 ml<\/strong>/);
  const beforeGlass=run('state.logs.length');
- const openGlass=()=>click({action:'adjust-quick-drink',recipe:'cacaolat'});
+ const openGlass=()=>click({action:'add-food',recipe:'cacaolat'});
  const plus=()=>click({action:'drink-more'});
  const minus=()=>click({action:'drink-less'});
  const drink=()=>click({action:'drink-drink'});
@@ -257,10 +258,9 @@ async function checkDiary(){
  assert.equal(run('DinoPantry.stock("cacaolat-0").qty'),50,'saving a 150 ml glass debits selected amount');
  assert.equal(run('state.logs.at(-1).parts[0].qty'),150);
  assert.equal(hasRecipe('cacaolat'),true,'the last 50 ml remains available');
- await click({action:'add-food',recipe:'cacaolat'});
- assert.equal(run('state.logs.length'),beforeGlass+2,'short stock does not register a full glass');
- assert.equal(el('#modalMount').hidden,true,'a short serving does not open a dialog automatically');
- await openGlass();for(let i=0;i<4;i++)await minus();await drink();
+ await openGlass();
+ assert.equal(run('state.logs.length'),beforeGlass+2,'opening with short stock does not register a full glass');
+ for(let i=0;i<4;i++)await minus();await drink();
  assert.equal(hasRecipe('cacaolat'),false,'zero stock removes the shortcut');
  refresh(`DinoPantry.recount('burger-chicken',4);
   const burger=DinoPantry.makeTuppers({recipeId:'mixed-chickenburgers',title:'2 hamburguesas de pollo + verduras',ingredients:[{foodId:'burger-chicken',qty:2},{foodId:'saute-chicken',qty:20}],date:selectedDate})[0];
@@ -282,15 +282,25 @@ async function checkDiary(){
  await click({action:'add-food',recipe:'coffee'});
  assert.equal(run('state.logs.length'),coffeeCount+1,'out of stock cannot add another coffee');
  refresh("DinoPantry.recount('cheese',2);DinoPantry.recount('flan',2);DinoPantry.recount('activia-cereales',2);DinoPantry.recount('cacaolat-0',300)");
- for(const recipe of ['cheese','flan','activia','cacaolat']){
+ for(const recipe of ['cheese','flan','activia']){
   const count=run('state.logs.length');
   await click({action:'add-food',recipe});
   assert.equal(run('state.logs.length'),count+1,recipe+' registers exactly once');
   assert.equal(el('#modalMount').hidden,true,recipe+' opens no dialog');
   assert.match(addFx.innerHTML,/food-add-center/);
  }
- assert.equal(run('state.logs.at(-1).parts[0].qty'),250);
- assert.equal(run("DinoPantry.stock('cacaolat-0').qty"),50);
+ const logId=run('state.logs.at(-1).id');
+ const beforeDelete=run('state.logs.length');
+ await click({action:'delete-food',id:logId});
+ assert.match(el('#modalMount').innerHTML,/confirm-in-app/);
+ assert.equal(run('state.logs.length'),beforeDelete,'nothing deleted before confirming');
+ await click({action:'close-modal'});
+ await click({action:'confirm-in-app'});
+ assert.equal(run('state.logs.length'),beforeDelete,'cancel clears the action');
+ await click({action:'delete-food',id:logId});
+ await click({action:'confirm-in-app'});
+ assert.equal(run('state.logs.length'),beforeDelete-1,'confirm deletes exactly one entry');
+ assert.equal(run("DinoPantry.stock('activia-cereales').qty"),2,'deleting restores inventory');
  await click({action:'pantry2-eat-tupper',id:burgerId,date:'2026-11-23'});
  assert.match(addFx.innerHTML,/Añadido: 2 hamburguesas de pollo/);
  assert.match(addFx.innerHTML,/🍔/);
