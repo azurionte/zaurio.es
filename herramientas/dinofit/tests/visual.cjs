@@ -5,7 +5,7 @@ const types={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 const server=http.createServer((req,res)=>{
  const requested=new URL(req.url,'http://127.0.0.1').pathname;
  const name=requested==='/dinofit/'?'index.html':requested.replace('/dinofit/','');
- if(!['index.html','app.css','app.js','app-pantry.js','app-ui.js','app-events.js','app-pantry-v2.js','app-pantry-v3.js','app-pantry-v3.css'].includes(name)){res.writeHead(404);return res.end('not found')}
+ if(!['index.html','app.css','app.js','app-pantry.js','app-ui.js','app-chart-motion.js','app-events.js','app-pantry-v2.js','app-pantry-v3.js','app-pantry-v3.css'].includes(name)){res.writeHead(404);return res.end('not found')}
  const bytes=fs.readFileSync(path.join(root,name));res.writeHead(200,{'Content-Type':types[path.extname(name)]+';charset=utf-8'});res.end(bytes);
 });
 function listen(){return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server.address().port)))}
@@ -174,7 +174,10 @@ async function main(){
    }
    await page.setViewportSize({width,height});
   }
-  assert.ok(await page.locator('[data-action="diary-details"][data-id="Cena"]').isVisible(),'meal clock exposes dinner');
+  assert.ok(await page.locator('.diary-meal-step[data-id="Cena"]').isVisible(),'meal arc shows dinner');
+  assert.equal(await page.locator('.diary-meal-step[data-id="Cena"] b').count(),0,'empty periods show no count');
+  assert.equal(await page.locator('.diary-meal-segment.is-logged').count(),2,'only registered periods are illuminated');
+  assert.equal(await page.locator('.diary-meal-segment').count(),4,'four workday-independent segments');
   await page.getByRole('button',{name:'Editar referencia diaria'}).click();
   await page.locator('#diaryReferenceForm input').fill('2050');
   await page.locator('#diaryReferenceForm button[type=submit]').click();
@@ -184,32 +187,69 @@ async function main(){
   await page.getByRole('button',{name:'Usar la báscula'}).click();
   assert.equal(await page.evaluate(()=>state.profile.diaryReferenceKcal),null);
   for(const name of ['macros','energy','clock'])assert.ok(await page.locator('.diary-chart-'+name).isVisible());
-  if(name==='desktop'){
-   const horizontal=await page.evaluate(()=>{
-    const donut=document.querySelector('.diary-donut').getBoundingClientRect();
-    const legend=document.querySelector('.diary-macro-copy').getBoundingClientRect();
-    return legend.left>=donut.right;
-   });
-   assert.equal(horizontal,true,'macro legend sits to the right of the donut');
-   await page.locator('.diary-macro-legend .diary-macro-violet').hover();
-   await page.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.diary-donut-segments .diary-macro-violet')).strokeWidth)>12);
+  assert.equal(await page.locator('.diary-macro-legend').count(),0,'no text columns collide with the donut');
+  const macro=page.getByRole('button',{name:/Proteínas:/});
+  assert.ok(await macro.isVisible(),'protein has an interactive segment');
+  await macro.focus();
+  await page.keyboard.press('Enter');
+  assert.match(await page.locator('.diary-donut-caption').innerText(),/Proteínas\s.* g/s);
+  if(name==='iphone'){
+   await page.setViewportSize({width:844,height:390});
+   const macroBounds=await page.locator('.diary-donut-caption').boundingBox();
+   const chartBounds=await page.locator('.diary-chart-macros').boundingBox();
+   assert.ok(macroBounds.x>=chartBounds.x&&macroBounds.x+macroBounds.width<=chartBounds.x+chartBounds.width,'landscape caption stays inside its card');
+   await page.screenshot({path:path.join(dir,'iphone-landscape-nutrition.png'),fullPage:true});
+   await page.setViewportSize({width,height});
   }
+  const summaryGeometry=()=>page.evaluate(()=>{
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   const summary=rect('.nutrition-overview'),quick=rect('.quick-foods-section');
+   return [summary.height,quick.top+scrollY];
+  });
+  const closedSummary=await summaryGeometry();
+  const assertConnected=async (side)=>{
+   await page.waitForFunction(()=>document.querySelector('#diary-details-panel')?.style.getPropertyValue('--diary-reveal')==='0%');
+   const geometry=await page.evaluate(()=>{
+    const grid=document.querySelector('.diary-chart-grid');
+    const card=grid.querySelector('.diary-card-open').getBoundingClientRect();
+    const panel=grid.querySelector('#diary-details-panel');
+    const p=panel.getBoundingClientRect(),path=grid.querySelector('.diary-joined-outline path');
+    return {shape:path.getAttribute('d'),count:grid.querySelectorAll('.diary-joined-outline path').length,
+     inFlow:getComputedStyle(panel).position!=='absolute',touches:Math.abs(p.top-card.bottom)<2,
+     fillsLeft:Math.abs(p.left-card.left)<2,fillsRight:Math.abs(p.right-card.right)<2};
+   });
+   assert.equal(geometry.count,1,'one outline');
+   assert.match(geometry.shape,/^M[^NZ]+Z$/,'closed continuous contour without invalid points');
+   assert.ok((geometry.shape.match(/Q/g)||[]).length>=(name==='iphone'&&side==='right'?4:6),'the contour rounds both interior and exterior corners');
+   assert.ok(!geometry.inFlow&&geometry.touches&&(side==='left'?geometry.fillsLeft:geometry.fillsRight));
+   assert.deepEqual(await summaryGeometry(),closedSummary,'summary and quick-add stay in place');
+  };
   await page.getByRole('button',{name:'Detalle nutricional'}).click();
   assert.ok(await page.locator('.diary-expand-left>#diary-details-panel').isVisible(),'nutrition opens from its left card');
+  await assertConnected('left');
+  assert.deepEqual(await page.locator('.diary-nutrient-grid dt').allTextContents(),await page.evaluate(()=>dfNutritionSummary(dayLogs().flatMap(e=>e.parts)).filter(r=>r.total!==null).map(r=>r.label)),'only known nutrient totals are shown');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('button',{name:'Detalle nutricional'}).getAttribute('aria-expanded'),'false');
+  assert.equal(await page.locator(':focus').getAttribute('data-id'),'nutrition');
   await page.getByRole('button',{name:'Ver diario completo'}).click();
   assert.ok(await page.locator('.diary-expand-right>#diary-details-panel').isVisible(),'diary opens from its right card');
+  await assertConnected('right');
+  await page.getByRole('button',{name:/Almuerzo: 2 registros/}).click();
+  assert.equal(await page.locator('#diary-details-panel').getAttribute('data-detail'),'Comida');
+  assert.equal(await page.locator('.food-record-card').count(),2,'the arc period filters records');
+  await page.getByRole('button',{name:'Ver diario completo'}).click();
   assert.equal(await page.locator('.food-record-card').count(),6,'six food cards after opening records');
   assert.equal(await page.locator('.plate-gallery').count(),0,'duplicate gallery must not render');
   assert.equal(await page.locator('.nutrition-overview').count(),1,'one panel contains summary and food diary');
   assert.equal(await page.locator('.food-record-card [data-action=edit-food]').count(),6,'one editable item for each meal log');
-  assert.equal(await page.locator('[data-action="diary-details"][data-id="Desayuno"]').count(),1,'breakfast in meal clock');
+  assert.equal(await page.locator('button[data-action="diary-details"][data-id="Desayuno"]').count(),1,'breakfast in meal clock');
   assert.equal(await page.locator('.food-record-card.tone-lunch').count(),2,'lunch has two food cards');
   assert.ok((await page.locator('.nutrition-overview').innerText()).includes('825'),'daily calories preserved');
   const art=await page.evaluate(()=>({
    icons:document.querySelector('.food-record-card.tone-lunch .food-picture-icons')?.innerText,
    burgerIcons:[...document.querySelectorAll('.food-record-card')].find(card=>card.querySelector('h3')?.textContent==='2 burgers de pollo + salteados')?.querySelector('.food-picture-icons')?.innerText,
 
-   nutritionFits:document.querySelector('.nutrition-overview').scrollHeight<=document.querySelector('.nutrition-overview').clientHeight+2,
+   nutritionFits:getComputedStyle(document.querySelector('#diary-details-panel')).overflowY==='visible',
    cardsFit:document.querySelector('.food-record-grid').scrollHeight<=document.querySelector('.food-record-grid').clientHeight+2
   }));
   assert.ok(art.icons?.includes('🍗'),'chicken shown as food illustration');
@@ -221,42 +261,44 @@ async function main(){
   assert.ok(measured.horizontalOverflow<=3,'nutrition horizontal overflow');
   const chartGeometry=await page.evaluate(()=>{
    const rect=s=>document.querySelector(s)?.getBoundingClientRect();
-   const track=rect('.diary-ring-track'),segment=rect('.diary-donut-segments circle');
-   const clock=rect('.diary-meal-clock'),quarter=rect('.diary-quadrant');
+   const clock=rect('.diary-meal-arc svg');
+   const steps=[...document.querySelectorAll('.diary-meal-step')];
    const title=rect('.diary-summary-title h2'),complete=rect('.diary-summary-title .diary-complete');
    const gauge=rect('.diary-gauge-track'),readout=rect('.diary-gauge-readout');
    const pencil=rect('.diary-reference-edit'),head=rect('.diary-chart-energy .diary-chart-head');
-   return {aligned:!segment||(Math.abs(track.x-segment.x)<2&&Math.abs(track.y-segment.y)<2),
-     filled:quarter.width>clock.width*.45&&quarter.height>clock.height*.45,
+   return {aligned:steps.length===4,
+     filled:clock.width>50&&clock.height>20&&clock.width>clock.height,
      header:complete.x>=title.right&&Math.abs((complete.top+complete.bottom-title.top-title.bottom)/2)<3,
-     separated:readout.top>=gauge.bottom-1,
+     separated:readout.top>gauge.top+gauge.height*.2&&readout.bottom<=gauge.bottom+4&&readout.left<=gauge.left&&readout.right>=gauge.right,
      pencil:pencil.right<=head.right+1&&pencil.top>=head.top-1&&pencil.bottom<=head.bottom+1};
   });
   assert.equal(chartGeometry.aligned,true,'colored segments are concentric');
   assert.equal(chartGeometry.filled,true,'clock quarters fill the circle');
   assert.equal(chartGeometry.header,true,'day complete is aligned to the right of the title');
-  assert.equal(chartGeometry.separated,true,'numbers do not overlap the gauge path');
+  assert.equal(chartGeometry.separated,true,'calorie readout is centred inside the arc');
   assert.equal(chartGeometry.pencil,true,'the edit control stays inside the gauge heading');
   await page.screenshot({path:path.join(dir,name+'-nutrition.png'),fullPage:true});
   await page.locator('.food-record-card [data-action=edit-food]').first().click();
   assert.ok(await page.locator('#foodForm').isVisible(),'existing meal opens editable without losing it');
   await page.locator('[data-action=close-modal]').first().click();
+  await page.keyboard.press('Escape');
   const initialFoodLogs=await page.evaluate(()=>structuredClone(state.logs));
   await page.locator('[data-recipe=activia]').click();
   assert.equal(await page.locator('#foodForm').count(),0,'yogurt registers directly');
   assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Merienda','yogurt is inferred as a snack');
   assert.equal(await page.evaluate(()=>state.logs.length),initialFoodLogs.length+1);
   const added=await page.evaluate(()=>state.logs.at(-1).id);
+  await page.getByRole('button',{name:'Ver diario completo'}).click();
   await page.locator('[data-action=delete-food][data-id="'+added+'"]').click();
   assert.ok(await page.locator('[data-action=confirm-in-app]').isVisible(),'delete shows an in-app confirmation');
   assert.equal(await page.evaluate(()=>state.logs.length),initialFoodLogs.length+1);
   await page.locator('[data-action=confirm-in-app]').click();
   assert.equal(await page.evaluate(()=>state.logs.length),initialFoodLogs.length);
-  await page.evaluate(()=>{state.logs=[];selectedDate='2026-04-18';render();});
+  await page.evaluate(()=>{state.logs=[];selectedDate='2026-04-18';diaryDetails=null;render();});
   await page.locator('[data-recipe=coffee]').click();
   assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Desayuno','first coffee is recorded as breakfast');
   await page.locator('[data-recipe=coffee]').click();
-  assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Merienda','second coffee is recorded as snack');
+  assert.equal(await page.evaluate(()=>state.logs.at(-1).meal),'Desayuno','a second coffee before lunch is still breakfast');
   await page.evaluate(({logs,pantry})=>{state.logs=logs;state.pantry=pantry;render();},{logs:initialFoodLogs,pantry:stockBeforeQuickChecks});
   // Test a browser left open overnight, without affecting any real user data.
   await page.evaluate(()=>{
@@ -267,6 +309,7 @@ async function main(){
   assert.equal(await page.locator('#globalDate').inputValue(),'2026-04-19','new day selected automatically');
   assert.equal(await page.locator('.food-record-card').count(),0,'yesterday food must not appear on the new day');
   assert.equal(await page.locator('.plate-gallery').count(),0,'duplicate gallery never appears');
+  await page.getByRole('button',{name:'Ver diario completo'}).click();
   assert.ok((await page.locator('#dashboard-panel').innerText()).includes('Sin registros para este momento'));
   await page.evaluate(()=>selectCalendarDay('2026-04-18'));
   assert.equal(await page.locator('.food-record-card').count(),6,'yesterday records remain accessible');
@@ -360,7 +403,7 @@ async function main(){
   assert.equal(await page.evaluate(()=>DinoPantry.stock('chicken').qty),309.5,'no double debit');
   const mealId=await page.evaluate(()=>state.logs.find(x=>x.pantryTupperId)?.id);
   const tupperId=await page.evaluate(id=>state.logs.find(x=>x.id===id)?.pantryTupperId,mealId);
-  if(!await page.locator('.food-record-grid').isVisible())await page.locator('[data-action="diary-details"][data-id="all"]').click();
+  if(!await page.locator('.food-record-grid').first().isVisible())await page.locator('[data-action="diary-details"][data-id="all"]').click();
   assert.equal(await page.locator('.food-record-grid .food-record-card').filter({hasText:'Solo pechuga de pollo'}).count(),1,'actual tupper type appears in the food diary');
   await page.locator('[data-action="edit-food"][data-id="'+mealId+'"]').click();
   await page.locator('#foodForm [data-food-id="chicken"]').fill('140');

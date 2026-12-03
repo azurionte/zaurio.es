@@ -5,6 +5,7 @@ import pantry from './app-pantry.js';
 import pantryV2 from './app-pantry-v2.js';
 import pantryV3 from './app-pantry-v3.js';
 import pantryV3css from './app-pantry-v3.css';
+import chartMotion from './app-chart-motion.js';
 import ui from './app-ui.js';
 import events from './app-events.js';
 const staticFiles = new Map([
@@ -16,6 +17,7 @@ const staticFiles = new Map([
  ['/dinofit/app-pantry-v2.js',{body:pantryV2,type:'application/javascript; charset=utf-8'}],
  ['/dinofit/app-pantry-v3.js',{body:pantryV3,type:'application/javascript; charset=utf-8'}],
  ['/dinofit/app-pantry-v3.css',{body:pantryV3css,type:'text/css; charset=utf-8'}],
+ ['/dinofit/app-chart-motion.js',{body:chartMotion,type:'application/javascript; charset=utf-8'}],
  ['/dinofit/app-ui.js',{body:ui,type:'application/javascript; charset=utf-8'}],
  ['/dinofit/app-events.js',{body:events,type:'application/javascript; charset=utf-8'}]
 ]);

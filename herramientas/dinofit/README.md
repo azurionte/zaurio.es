@@ -37,3 +37,6 @@ La pestaña **Despensa** reutiliza `state.foods` y la autenticación existente. 
 - La lista de compra no modifica existencias hasta marcar su recepción. Sin recuento previo, una entrega permanece como recibida pero requiere contar stock para determinar el saldo total.
 - El lote permite calcular calorías totales con los pesos de ingredientes cuando están disponibles. No reparte automáticamente esa suma entre 14 platos de composición distinta ni da por consumida una comida planificada.
 - Recuento, productos personalizados, compras, preparaciones y consumos se guardan con la misma sincronización privada y control de revisión.
+
+## Gráficos de Mi día
+`app-chart-motion.js` es un paquete local, sin peticiones a un CDN ni acceso a datos de usuario. Para regenerarlo, instala `d3-shape@3.2.0`, `d3-path@3.1.1`, `animejs@4.5.0` y `esbuild@0.25.12` en un directorio temporal, copia ahí `chart-motion.source.mjs` y ejecuta `npx --no-install esbuild chart-motion.source.mjs --bundle --target=safari15 --minify --outfile=app-chart-motion.js`. Las licencias están en `THIRD-PARTY-NOTICES.md`.

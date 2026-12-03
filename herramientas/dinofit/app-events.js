@@ -27,10 +27,10 @@ function confirmInDinoFit({title,message,accept='Eliminar',run}){
 function openDiaryReferenceModal(){
  const custom=state.profile.diaryReferenceKcal,base=diaryBasalReading()?.bmr;
  openModalType='diary-reference';
- renderModal('Referencia diaria','<form id="diaryReferenceForm"><p class="helper">'+
-  (base?'La referencia automática de la báscula es '+htmlSafe(locale(base,0))+' kcal.':'Aún no hay una referencia de la báscula.')+
-  ' El cambio solo ajusta la escala del gráfico, no modifica tus mediciones.</p>'+
-  '<label class="section-gap">Referencia personalizada (kcal)<input type="number" name="referenceKcal" min="1" max="10000" step="1" inputmode="numeric" placeholder="'+htmlSafe(base||'Sin referencia')+'" value="'+htmlSafe(custom??'')+'"></label>'+
+ renderModal('Referencia de calorías','<form id="diaryReferenceForm"><p class="helper">El arco compara las calorías que has registrado hoy con tu referencia.</p>'+
+  '<div class="diary-reference-note"><strong>Metabolismo basal'+(base?' · '+htmlSafe(locale(base,0))+' kcal':'')+'</strong>'+
+  '<p>'+(base?'Es lo que tu cuerpo gasta en reposo, según tu báscula. No incluye tu actividad ni es un límite de lo que deberías comer.':'Aún no hay una lectura de tu báscula. Puedes elegir una referencia para el gráfico.')+'</p></div>'+
+  '<label class="diary-reference-label">Referencia personalizada<span class="diary-reference-field"><input type="number" name="referenceKcal" min="1" max="10000" step="1" inputmode="numeric" placeholder="'+htmlSafe(base||'2000')+'" value="'+htmlSafe(custom??'')+'"><span aria-hidden="true">kcal</span></span></label>'+
   '<div class="tools section-gap"><button type="button" class="click" data-action="diary-reference-reset">Usar la báscula</button>'+
   '<button type="submit" class="click primary">Guardar</button></div></form>');
 }
@@ -379,14 +379,16 @@ async function actionHandler(event){
     if(run)await run();
     break;
    }
+   case 'diary-macro-focus':selectDiaryMacro(button);break;
    case 'diary-details':{
     const id=button.dataset.id;
     if(!['all','nutrition','Desayuno','Comida','Merienda','Cena'].includes(id))break;
-    diaryDetails=diaryDetails===id?null:id;
-    render();
-    const trigger=$$('[data-action="diary-details"]').find(el=>el.dataset.id===id);
-    if(diaryDetails)$('#diary-details-panel')?.focus?.();
-    else trigger?.focus?.();
+    const previous=diaryDetails;
+    diaryDetails=previous===id?null:id;
+    render(Boolean(diaryDetails)&&(!previous||(previous==='nutrition')!==(id==='nutrition')));
+    const trigger=$$('.diary-chart button[data-action="diary-details"]').find(el=>el.dataset.id===id);
+    if(diaryDetails)$('#diary-details-panel')?.focus({preventScroll:true});
+    else trigger?.focus({preventScroll:true});
     break;
    }
    case 'add-food':addQuickServing({recipe:RECIPES.find(x=>x.id===button.dataset.recipe),trigger:button});break;
@@ -451,11 +453,22 @@ function changeHandler(event){
 }
 function keyHandler(event){
  if(event.key==='Escape'&&!$('#modalMount').hidden){closeModal();return;}
+ if(event.key==='Escape'&&$('#diary-details-panel:not([hidden])')){
+  event.preventDefault();
+  const id=diaryDetails;
+  diaryDetails=null;
+  render();
+  $$('.diary-chart button[data-action="diary-details"]').find(el=>el.dataset.id===id)?.focus({preventScroll:true});
+  return;
+ }
  if(drinkPour&&event.key==='Tab'){
   const controls=[...$('#modalMount').querySelectorAll('button')],first=controls[0],last=controls.at(-1);
   if(event.shiftKey&&event.target===first){event.preventDefault();last?.focus();}
   else if(!event.shiftKey&&event.target===last){event.preventDefault();first?.focus();}
   return;
+ }
+ if((event.key==='Enter'||event.key===' ')&&event.target.matches?.('[data-action="diary-macro-focus"]')){
+  event.preventDefault();selectDiaryMacro(event.target);return;
  }
  const tab=event.target.closest?.('[data-action="dashboard-tab"]');
  if(!tab)return;
@@ -474,6 +487,10 @@ function keyHandler(event){
 async function boot(){
  const login=$('#googleLogin'),retry=$('#retryLoad');
  document.addEventListener('click',actionHandler);
+ document.addEventListener('click',event=>{
+  if(!diaryDetails||event.target.closest('.diary-chart-grid,#modalMount,[data-action]'))return;
+  diaryDetails=null;render();
+ });
  document.addEventListener('submit',formHandler);
  document.addEventListener('change',changeHandler);
  document.addEventListener('input',e=>{

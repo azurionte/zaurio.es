@@ -720,28 +720,38 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .diary-chart-macros:has(.diary-macro-mint:is(:hover,:focus-visible)) li.diary-macro-mint,
 .diary-chart-macros:has(.diary-macro-violet:is(:hover,:focus-visible)) li.diary-macro-violet,
 .diary-chart-macros:has(.diary-macro-peach:is(:hover,:focus-visible)) li.diary-macro-peach{background:#36536a;color:#fff;text-shadow:0 0 8px var(--pie)}
-.diary-chart-grid>#diary-details-panel:not([hidden]){grid-column:1/-1;margin:0;padding:13px;border:1px solid #6da69670;background:linear-gradient(145deg,#22394d,#182a3e);border-radius:0 0 15px 15px;animation:diary-unfold .23s ease-out both}
-.diary-chart-grid>#diary-details-panel>.pantry3-nutrition{margin:0;padding:0;border:0;background:transparent}
-.diary-card-open{border-color:#6da69670;border-bottom-color:transparent;border-radius:clamp(9px,1.6vw,16px) clamp(9px,1.6vw,16px) 0 0}
-@keyframes diary-unfold{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
-@media(min-width:800px){
- .diary-macro-body{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
- .diary-macro-legend li{font-size:clamp(11px,1vw,15px)}
- .diary-chart-grid.diary-expand-left>#diary-details-panel{grid-column:1/3;border-radius:0 14px 14px 14px;margin-top:calc(0px - clamp(4px,1vw,12px));position:relative}
- .diary-chart-grid.diary-expand-right>#diary-details-panel{grid-column:2/4;border-radius:14px 0 14px 14px;margin-top:calc(0px - clamp(4px,1vw,12px));position:relative}
- .diary-expand-left .diary-chart-macros,.diary-expand-right .diary-chart-clock{z-index:1}
- .diary-chart-grid .food-record-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* An overlay, not a second grid row. One SVG paints the card and the detail. */
+.nutrition-overview:has(.diary-card-open){overflow:visible;z-index:5}
+.diary-chart-grid{position:relative;--diary-gap:clamp(4px,1vw,12px)}
+.diary-chart-grid>#diary-details-panel:not([hidden]){
+ position:absolute;z-index:2;top:100%;margin:0;padding:13px;
+ width:calc((200% - var(--diary-gap))/3);border:0;box-shadow:none;background:transparent;
+ border-radius:0;text-align:left;clip-path:inset(0 0 var(--diary-reveal,0%) 0);
 }
-@media(max-width:480px){.diary-icon-button{width:23px;height:24px;padding:3px}.diary-chart-head h3{font-size:9px}.diary-macro-legend li{padding:2px 0}.diary-macro-body{gap:4px}}
-@media(prefers-reduced-motion:reduce){.diary-chart-grid>#diary-details-panel:not([hidden]){animation:none}.diary-donut-segments circle{transition:none}}
+.diary-expand-left>#diary-details-panel{left:0}
+.diary-expand-right>#diary-details-panel{right:0}
+.diary-chart-grid>#diary-details-panel>.pantry3-nutrition{margin:0;padding:0;border:0;background:transparent}
+.diary-joined-outline{position:absolute;inset:0 auto auto 0;width:100%;z-index:1;overflow:visible;pointer-events:none;filter:drop-shadow(0 8px 14px #080f24a0)}
+.diary-outline-ready .diary-card-open{z-index:2;border-color:transparent;background:transparent;box-shadow:none}
+.diary-chart-grid:not(.diary-outline-ready)>#diary-details-panel:not([hidden]){background:#1b344a}
+@media(min-width:1000px){
+ .diary-macro-body{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+ .diary-macro-legend li{font-size:clamp(10px,1vw,14px)}
+}
+.diary-macro-legend li span{overflow-wrap:anywhere}
+#diary-details-panel .food-record-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+#diary-details-panel .food-card-bottom{flex-wrap:wrap}
+@media(max-width:640px){.diary-chart-grid>#diary-details-panel:not([hidden]){width:100%}}
+@media(max-width:480px){.diary-chart-grid{--diary-gap:4px}.diary-icon-button{width:23px;height:24px;padding:3px}.diary-chart-head h3{font-size:9px}.diary-macro-legend li{padding:2px 0}.diary-macro-body{gap:4px}}
+@media(prefers-reduced-motion:reduce){.diary-donut-segments circle{transition:none}}
 /* A readable gauge and a full-size, interactive four-part meal dial. */
-.diary-gauge{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;width:min(100%,184px);aspect-ratio:auto;margin:2px auto 0}
+.diary-gauge{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;width:min(100%,248px);aspect-ratio:auto;margin:2px auto 0}
 .diary-gauge svg{position:static;inset:auto;display:block;width:100%;height:auto;overflow:visible}
 .diary-gauge-track,.diary-gauge-fill{stroke-width:11}
 .diary-gauge-fill{animation:none}
 .diary-gauge-flow{fill:none;stroke:#fffde3;stroke-width:5;stroke-linecap:round;stroke-dasharray:9 91;stroke-dashoffset:11;opacity:.5;pointer-events:none;animation:diary-gauge-current 2.9s linear infinite}
 .diary-gauge-scale{display:flex;align-items:flex-start;justify-content:space-between;width:100%;padding-inline:7%;margin:0;color:#d0dfeb;font-size:clamp(8px,1.1vw,12px);line-height:1.15;font-variant-numeric:tabular-nums}
-.diary-gauge>.diary-gauge-readout{position:static;inset:auto;display:grid;justify-items:center;gap:3px;margin-top:clamp(3px,.5vw,7px);line-height:1.05}
+.diary-gauge>.diary-gauge-readout{position:absolute;inset:auto 0 22%;display:grid;justify-items:center;gap:3px;margin:0;line-height:1.05}
 .diary-gauge strong{font-size:clamp(15px,2.7vw,32px)}
 .diary-gauge small{font-size:clamp(8px,1.15vw,12px)}
 .diary-gauge-overflow{margin-top:5px;color:#ffadad;font-size:clamp(8px,1.05vw,11px);font-variant-numeric:tabular-nums}
@@ -753,3 +763,64 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 @keyframes diary-gauge-current{0%{stroke-dashoffset:11;opacity:0}14%{opacity:.55}80%{opacity:.42}100%{stroke-dashoffset:-100;opacity:0}}
 @media(max-width:480px){.diary-meal-clock .diary-quadrant{gap:1px}.diary-gauge>.diary-gauge-readout{gap:2px}}
 @media(prefers-reduced-motion:reduce){.diary-gauge-flow{animation:none;display:none}}
+
+/* Mi día: interactive macro donut, segmented meal timeline and compact reference. */
+.diary-chart-macros .diary-donut{width:min(100%,178px);margin:auto}
+.diary-donut svg{stroke-width:11}
+.diary-donut .diary-ring-track{stroke-width:12}
+.diary-donut-segments .diary-macro-segment{fill:var(--pie);stroke:none;pointer-events:visiblePainted;cursor:pointer;transform-box:fill-box;transform-origin:center;transition:opacity .2s,filter .24s;outline:none}
+.diary-donut-segments:has([aria-pressed=true]) .diary-macro-segment:not([aria-pressed=true]){opacity:.42}
+.diary-donut-segments .diary-macro-segment:is(:hover,:focus-visible,[aria-pressed=true]){opacity:1;filter:drop-shadow(0 0 4px var(--pie))}
+.diary-donut-caption{display:grid;place-items:center;gap:3px;pointer-events:none;max-width:65%;line-height:1.04;font-size:clamp(8px,1.22vw,14px)}
+.diary-donut-caption[class*="diary-macro-"]{color:var(--pie)}
+.diary-donut-caption strong{overflow-wrap:anywhere}
+.diary-donut-caption small{font-size:.92em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.diary-chart-energy .diary-gauge{margin:auto}
+.diary-gauge-flow{stroke:#fffde8;stroke-width:7;stroke-dasharray:13 87;opacity:.72;filter:drop-shadow(0 0 2px #fff1b7)}
+.diary-meal-arc{width:min(100%,290px);margin:auto;min-width:0}
+.diary-meal-arc svg{display:block;width:min(100%,235px);margin:0 auto;overflow:visible}
+.diary-segment-morning{--meal-tone:#ffc77a}
+.diary-segment-noon{--meal-tone:#7ce6ac}
+.diary-segment-dusk{--meal-tone:#ee9fcf}
+.diary-segment-night{--meal-tone:#9bb8ff}
+.diary-segment-other{--meal-tone:#afb8cc}
+.diary-meal-segment{fill:#4a586d;transition:fill .26s,filter .26s}
+.diary-meal-segment.is-logged{fill:var(--meal-tone);cursor:pointer}
+.diary-meal-segment.is-latest{filter:drop-shadow(0 0 3px var(--meal-tone))}
+.diary-meal-segment.is-logged:is(:hover,.is-selected){filter:drop-shadow(0 0 6px var(--meal-tone))}
+.diary-meal-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:3px}
+.diary-meal-step{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:3px 0;color:#a6b0c2;border:0;border-radius:8px;background:transparent;font:inherit;font-size:clamp(8px,.86vw,12px);min-height:44px;min-width:0;line-height:1.15;text-align:center;overflow-wrap:anywhere}
+.diary-meal-step b{font-size:.88em;line-height:1.15}
+.diary-meal-step.is-logged{cursor:pointer;color:var(--meal-tone)}
+.diary-meal-step:is(:hover,[aria-expanded=true]).is-logged{background:color-mix(in srgb,var(--meal-tone) 15%,transparent)}
+.diary-chart-grid>#diary-details-panel:not([hidden]){top:var(--diary-panel-top,100%)}
+.diary-nutrient-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:7px;margin:0}
+.diary-nutrient-grid div{display:grid;gap:4px;border:1px solid #536a7c;border-radius:10px;padding:7px 9px;min-width:0}
+.diary-nutrient-grid dt{color:var(--nutrient-tone);font-size:12px}
+.diary-nutrient-grid dd{margin:0;font-size:13px;font-weight:700}
+.diary-nutrient-grid small{font-weight:400;color:#b8c5d5}
+.diary-detail-group+.diary-detail-group{margin-top:14px}
+.diary-detail-group h4{margin:0 0 7px;color:var(--meal-tone);font-size:13px}
+.diary-detail-group h4 small{font-weight:500;margin-left:4px}
+.diary-chart-grid:has(#diary-details-panel[data-detail="Desayuno"]) .diary-joined-outline path{stroke:#ffc77a}
+.diary-chart-grid:has(#diary-details-panel[data-detail="Comida"]) .diary-joined-outline path{stroke:#7ce6ac}
+.diary-chart-grid:has(#diary-details-panel[data-detail="Merienda"]) .diary-joined-outline path{stroke:#ee9fcf}
+.diary-chart-grid:has(#diary-details-panel[data-detail="Cena"]) .diary-joined-outline path{stroke:#9bb8ff}
+.modal:has(#diaryReferenceForm){width:min(390px,100%)}
+.diary-reference-note{background:#20364c;border:1px solid #52758a;border-radius:14px;padding:10px 12px;margin:12px 0;color:#d9ecee;font-size:13px}
+.diary-reference-note strong{color:#a5edd8}
+.diary-reference-note p{margin:4px 0 0}
+.diary-reference-label{display:grid;gap:6px;font-size:13px}
+.diary-reference-field{display:inline-flex;align-items:center;justify-self:start;gap:7px;border:1px solid #61899d;border-radius:12px;padding:2px 9px;background:#10273a}
+#diaryReferenceForm .diary-reference-field input{width:7ch;border:0;background:transparent;padding:5px 2px;margin:0;color:#a5edd8;font-size:21px;font-weight:740;font-variant-numeric:tabular-nums;appearance:textfield}
+#diaryReferenceForm .diary-reference-field input::-webkit-inner-spin-button{appearance:none}
+.diary-reference-field>span{font-size:12px;color:#c0d8e7}
+@media(max-width:640px){
+ .diary-chart-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .diary-chart-clock{grid-column:1/-1}
+ .diary-chart-head h3{font-size:clamp(10px,2.4vw,14px)}
+ .diary-meal-step{font-size:11px}
+ .diary-chart-grid>#diary-details-panel:not([hidden]){width:100%}
+}
+@media(prefers-reduced-motion:reduce){.diary-meal-segment,.diary-donut-segments .diary-macro-segment{transition:none}}
+.diary-meal-trail{fill:none;stroke:#fff9e6;stroke-width:2.4;stroke-linecap:round;opacity:.72;pointer-events:none;filter:drop-shadow(0 0 2px #fff3cd)}

@@ -412,7 +412,7 @@ function pantry2EatTupper(id,date=isoToday()){
  if(!t||t.status!=='prepared'||!dateValid(date))throw Error('Tupper no disponible.');
  if(pantry2Consumed().used.has(id))throw Error('Este tupper ya fue registrado.');
  const parts=t.ingredients.map(x=>makePart(x.foodId,x.qty));
- const log={id:uid(),date,meal:inferFoodMeal(date,parts),title:t.title,parts,
+ const log={id:uid(),date,meal:inferFoodMeal(date,parts,null,null,true),title:t.title,parts,
   pantryTupperId:id,note:'Registrado desde Tuppers'};
  state.logs.push(log);return log;
 }
