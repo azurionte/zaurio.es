@@ -54,6 +54,9 @@ const isNumber = x => typeof x === 'number' && Number.isFinite(x);
 const asNum = x => typeof x === 'string' ? Number(x.replace(',','.')) : Number(x);
 let db=null,account=null,state=null,revision=null,activeView='today',selectedDate=isoToday(),selectedMetric='bodyFat',chartZoom='full',vrMinutes=0;
 let purchaseWriteBusy=false;
+let manualSyncBusy=false,manualSyncSuccess=false,manualSyncTimer=null;
+let sidebarCollapsed=false;
+try{sidebarCollapsed=localStorage.getItem('dino-sidebar-collapsed')==='true'}catch{}
 let authEpoch=0,loadingUser=null,saveTimeout=null,savePromise=null,changeCount=0,dirty=false,saving=false,conflict=false,saveError='',openModalType='',formEntryId=null;
 // Dashboard UI state is session-only. Never store navigation or chart choices in the health record.
 let dashboardArea='weight',compositionFocus='all',forecastMode='both';
@@ -170,8 +173,35 @@ function makePart(id,qty){
 }
 function setSaveUI(){
  const el=$('#saveStatus');if(!el)return;
- const busy=saving?'Guardando…':conflict?'Conflicto de edición':saveError?'Sin sincronizar':dirty?'Pendiente de guardar':'Guardado en tu cuenta';
- el.innerHTML='<span class="save-dot'+(conflict||saveError?' fail':dirty||saving?' pending':'')+'"></span>'+htmlSafe(busy);
+ const control=el.closest?.('button'),busy=saving||manualSyncBusy;
+ const label=busy?'Sincronizando…':manualSyncSuccess?'Sincronizado':'Sincronizar';
+ if(el.textContent!==label)el.textContent=label;
+ if(!control)return;
+ control.dataset.syncState=busy?'busy':manualSyncSuccess?'success':conflict||saveError?'error':dirty?'pending':'idle';
+ control.setAttribute('aria-busy',String(busy));
+}
+async function syncDinoAccount(){
+ if(!state||!account||manualSyncBusy||purchaseWriteBusy)return false;
+ const owner=account.id,epoch=authEpoch,active=()=>epoch===authEpoch&&account?.id===owner;
+ clearTimeout(manualSyncTimer);manualSyncSuccess=false;manualSyncBusy=true;setSaveUI();
+ try{
+  if(conflict){toast('Otro dispositivo cambió los datos. No he sobrescrito tus cambios.');return false;}
+  if((dirty||savePromise)&&!await persistNow()){if(active())toast(saveError||'No se pudo sincronizar.');return false;}
+  if(!active()||dirty||purchaseWriteBusy)return false;
+  const before=changeCount;
+  const {data,error}=await db.from('dinofit_documents').select('document,revision').eq('user_id',owner).maybeSingle();
+  if(!active()||dirty||before!==changeCount||purchaseWriteBusy)return false;
+  if(error||!data||data.revision==null)throw Error('No se pudo sincronizar.');
+  if(Number(data.revision)>Number(revision)){
+   validateState(data.document);
+   state=data.document;revision=data.revision;
+   render();
+  }
+  saveError='';manualSyncSuccess=true;
+  manualSyncTimer=setTimeout(()=>{if(active()){manualSyncSuccess=false;setSaveUI();}},2400);
+  return true;
+ }catch(e){if(active()){saveError='No se pudo sincronizar.';toast(saveError);}return false;}
+ finally{if(active()){manualSyncBusy=false;setSaveUI();}}
 }
 function changed(message){
  dirty=true;changeCount++;setSaveUI();render();
@@ -285,7 +315,8 @@ function saveMessage(text){
  const el=$('#authMessage');if(el)el.textContent=text;
 }
 function resetSession(){
- authEpoch++;clearTimeout(saveTimeout);
+ authEpoch++;clearTimeout(saveTimeout);clearTimeout(manualSyncTimer);
+ manualSyncBusy=false;manualSyncSuccess=false;
  state=null;account=null;revision=null;loadingUser=null;
  dirty=false;saving=false;conflict=false;purchaseWriteBusy=false;saveError='';savePromise=null;changeCount=0;
  $('#privatePage').hidden=true;$('#authGate').hidden=false;
