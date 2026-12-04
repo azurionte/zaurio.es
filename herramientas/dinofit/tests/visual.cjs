@@ -257,6 +257,17 @@ async function main(){
   assert.equal(await page.evaluate(()=>state.logs.length),beforePour+1);
   assert.equal(await page.evaluate(()=>state.logs.at(-1).parts[0].qty),250);
   assert.equal(await page.evaluate(()=>DinoPantry.stock('cola').qty),150);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const instant=await page.evaluate(()=>{
+   const stage=document.querySelector('[data-radial-stage]'),center=stage.querySelector('.df-radial-center');
+   center.click();
+   const opened=stage.dataset.level==='root', wait=stage.dataset.transition==='running';
+   const rings=[...stage.querySelectorAll('.df-radial-halo>i')].flatMap(el=>el.getAnimations()).length;
+   center.click();
+   return {opened,wait,rings,closed:stage.dataset.level==='closed'};
+  });
+  assert.deepEqual(instant,{opened:true,wait:false,rings:0,closed:true},'reduced motion is immediately operable with no wave');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(()=>{state.logs.pop();render()});
   if(name==='iphone'){
    for(const narrow of [320,350,390]){

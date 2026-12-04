@@ -585,6 +585,7 @@ function renderDinoContent(content,markup){
   dinoNutritionRender=null;content.innerHTML=markup;return false;
  }
  const next=document.createElement('template');next.innerHTML=markup;
+ if(!next.content){content.innerHTML=markup;dinoNutritionRender=null;return true;}
  const panel=next.content.querySelector('#dashboard-panel');
  const radial=panel?.querySelector(':scope > .df-radial-live');
  const signature=panel?.querySelector(':scope > .nutrition-overview')?.outerHTML||'';
