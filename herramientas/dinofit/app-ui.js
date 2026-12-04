@@ -578,6 +578,42 @@ function currentSettings(){
  (lastImportSummary?'<div class="notice success section-gap">'+htmlSafe(lastImportSummary)+'</div>':'')+'</section>'+
  '<section class="section"><h2>Copia de seguridad y sesión</h2><p class="helper section-gap">Exporta todas tus comidas, pesadas y actividad en un archivo JSON privado.</p><div class="tools section-gap"><button type="button" class="click" data-action="export">Descargar copia JSON</button><button type="button" class="click danger" data-action="logout">Cerrar sesión</button></div></section>';
 }
+let dinoNutritionRender=null;
+function renderDinoContent(content,markup){
+ const previous=dinoNutritionRender;
+ if(activeView!=='today'||dashboardArea!=='nutrition'){
+  dinoNutritionRender=null;content.innerHTML=markup;return false;
+ }
+ const next=document.createElement('template');next.innerHTML=markup;
+ const panel=next.content.querySelector('#dashboard-panel');
+ const radial=panel?.querySelector(':scope > .df-radial-live');
+ const signature=panel?.querySelector(':scope > .nutrition-overview')?.outerHTML||'';
+ const inventory=JSON.stringify(dinoRadialInventory(selectedDate));
+ const context={owner:account.id,date:selectedDate,radial,signature,inventory};
+ if(!radial||!previous?.radial?.isConnected||previous.owner!==context.owner||previous.date!==context.date){
+  content.replaceChildren(next.content);dinoNutritionRender=context;return true;
+ }
+ // Update siblings, not the live control. Focus, pending save and motion stay intact.
+ const live=previous.radial, livePanel=live.parentNode;
+ const isInert=radial.hasAttribute('inert'), chartChanged=previous.signature!==signature;
+ const stage=live.querySelector('[data-radial-stage]');
+ if(stage.dataset.level!=='closed'&&stage.dataset.transition!=='running'&&previous.inventory!==inventory){
+  dinoRadialSet(live,'closed','out',undefined,false);
+ }
+ for(const node of [...content.childNodes])if(node!==livePanel)node.remove();
+ livePanel.before(...[...next.content.childNodes].filter(node=>node!==panel));
+ if(chartChanged){
+  for(const node of [...livePanel.childNodes])if(node!==live)node.remove();
+  live.before(...[...panel.childNodes].filter(node=>node!==radial));
+ }
+ if(live.hasAttribute('inert')!==isInert){
+  live.toggleAttribute('inert',isInert);
+  if(isInert)live.setAttribute('aria-hidden','true');
+  else live.removeAttribute('aria-hidden');
+ }
+ dinoNutritionRender={...context,radial:live};
+ return chartChanged;
+}
 function render(animateDiary=false){
  if(!state||!account)return;
  renderCalendar();setSaveUI();syncSidebarUI();
@@ -585,9 +621,10 @@ function render(animateDiary=false){
  const content=$('#content');if(!content)return;
  // Updating the calendar or sync status must not destroy an open purchase draft.
  if(activeView==='compra'&&content.querySelector('#compra-dialog[open]'))return;
- content.innerHTML=activeView==='pantry'?currentPantry():activeView==='history'?currentHistory():activeView==='settings'?currentSettings():activeView==='compra'?(globalThis.renderDinoCompra?.()||'<section class="section">Cargando Compra…</section>'):currentDay();
- connectDiarySurface(animateDiary===true);
- if(content.querySelector('.diary-chart-grid'))animateDiaryCharts(content,Boolean(diaryDetails));
+ const chartChanged=renderDinoContent(content,activeView==='pantry'?currentPantry():activeView==='history'?currentHistory():activeView==='settings'?currentSettings():activeView==='compra'?(globalThis.renderDinoCompra?.()||'<section class="section">Cargando Compra…</section>'):currentDay());
+ const hasCharts=Boolean(content.querySelector('.diary-chart-grid'));
+ if(chartChanged||!hasCharts)connectDiarySurface(animateDiary===true);
+ if(chartChanged&&hasCharts)animateDiaryCharts(content,Boolean(diaryDetails));
  if(activeView==='compra')globalThis.refreshDinoCompra?.();
 }
 
@@ -1537,17 +1574,21 @@ function dinoRadialOptions(stage,level){
  }).join('');
 }
 
+const dinoRadialReduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const dinoRadialCrossingMs=170;
 function dinoRadialWave(stage,direction){
- if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(dinoRadialReduce())return;
  const out=direction==='out', rings=stage.querySelectorAll('.df-radial-halo > i');
  rings.forEach((ring,i)=>{
   ring.getAnimations().forEach(a=>a.cancel());
-  ring.animate(out?[{transform:'scale(.47)',opacity:0},{transform:'scale(.74)',opacity:.43,offset:.34},{transform:'scale(1.16)',opacity:0}]:
-    [{transform:'scale(1.2)',opacity:0},{transform:'scale(1.12)',opacity:.63,offset:.17},{transform:'scale(.88)',opacity:.48,offset:.44},{transform:'scale(.23)',opacity:0}],
-    {duration:840,delay:i*105,easing:out?'ease-in-out':'linear'});
+  // The leading ring crosses the choice labels at the same moment they appear.
+  const inward=[{transform:'scale(1.13)',opacity:i ? .08 : .36},
+   {transform:'scale(.68)',opacity:i ? .26 : .48,offset:.34},{transform:'scale(.24)',opacity:0}];
+  const outward=[{transform:'scale(.29)',opacity:i ? .04 : .24},
+   {transform:'scale(.68)',opacity:i ? .18 : .36,offset:.34},{transform:'scale(1.11)',opacity:0}];
+  ring.animate(out?outward:inward,{duration:500,delay:i*76,easing:'linear'});
  });
 }
-
 function dinoRadialSet(card,level,direction='in',tintOverride,playWave=true){
  const stage=card.querySelector('[data-radial-stage]'), opts=card.querySelector('[data-radial-options]'), center=card.querySelector('.df-radial-center');
  const open=level!=='closed', categories=level==='root', tint=tintOverride||dinoRadialTint[level]||'#98f0bd';
@@ -1562,40 +1603,31 @@ function dinoRadialMove(card,key,direction,from){
  if(stage.dataset.transition==='running')return;
  stage.dataset.page="0";
  const prevTint=dinoRadialTint[stage.dataset.level];
- const apply=(playWave=true)=>{
+ const apply=()=>{
   if(!card.isConnected)return;
   stage.dataset.transition='';
-  dinoRadialSet(card,key,direction,key==='closed'?prevTint:undefined,playWave);
+  opts.inert=false;
+  dinoRadialSet(card,key,direction,key==='closed'?prevTint:undefined,false);
   if(key==='closed'||direction==='out')center.focus({preventScroll:true});
   else (opts.querySelector('.df-radial-glass')||opts.querySelector('button')||center).focus({preventScroll:true});
  };
- if(matchMedia('(prefers-reduced-motion: reduce)').matches){apply(false);return;}
+ if(dinoRadialReduce()||typeof center.animate!=='function'){apply();return;}
  const opening=from===center&&key==='root'&&center.getAttribute('aria-expanded')==='false';
  if(from&&from!==center)from.dataset.chosen='true';
  if(dinoRadialTint[key])stage.style.setProperty('--df-choice',dinoRadialTint[key]);
  stage.dataset.transition='running';
- if(direction==='in'){
-  // Start the large wave immediately and mount the next choices only as it crosses their ring.
-  dinoRadialWave(stage,'in');
-  let leave;
-  if(opening){
-   center.textContent='';
-   leave=center.animate([{transform:'translate(-50%,-50%) scale(1)',opacity:1},{transform:'translate(-50%,-50%) scale(.66)',opacity:0}],{duration:150,easing:'ease-in',fill:'forwards'});
-  }else if(opts.childElementCount){
-   leave=opts.animate([{transform:'scale(1)',opacity:1},{transform:'scale(.72)',opacity:0}],{duration:230,easing:'ease-in-out',fill:'forwards'});
-   leave.onfinish=()=>{opts.replaceChildren();leave.cancel();};
-  }
-  setTimeout(()=>{
-   if(leave){leave.onfinish=null;leave.cancel();}
-   apply(false);
-   if(opening&&card.isConnected)center.animate([{transform:'translate(-50%,-50%) scale(.78)',opacity:0},{transform:'translate(-50%,-50%) scale(1)',opacity:1}],{duration:245,easing:'cubic-bezier(.13,.74,.28,1)'});
-  },315);
-  return;
- }
- const target=opts.childElementCount?opts:center, isCenter=target===center;
- const t=isCenter?'translate(-50%,-50%) ':'';
- const anim=target.animate([{transform:t+'scale(1)',opacity:1},{transform:t+'scale(1.06)',opacity:.08}],{duration:265,easing:'ease-in-out',fill:'forwards'});
- anim.onfinish=()=>{anim.cancel();apply();};
+ opts.inert=true;
+ dinoRadialWave(stage,direction);
+ const exitTarget=opening?center:opts;
+ const position=opening?'translate(-50%,-50%) ':'';
+ const scale=direction==='out'?'1.065':opening?'.72':'.83';
+ const leave=exitTarget.animate([{transform:position+'scale(1)',opacity:1},
+  {transform:position+'scale('+scale+')',opacity:0}],{duration:dinoRadialCrossingMs,easing:'cubic-bezier(.45,0,.7,1)',fill:'forwards'});
+ leave.onfinish=()=>{
+  apply();leave.cancel();
+  if(opening&&card.isConnected)center.animate([{scale:'.84',opacity:0},{scale:'1',opacity:1}],
+   {duration:245,easing:'cubic-bezier(.15,.82,.22,1)'});
+ };
 }
 document.addEventListener('click',event=>{
  const button=event.target.closest?.('[data-radial-click]'),card=button?.closest('.df-radial-live');
@@ -1611,13 +1643,24 @@ document.addEventListener('click',event=>{
   if(key==='less'||key==='plus'){
    const pour=dinoRadialPourParts(stage), amount=Number(stage.dataset.amount)+(key==='plus'?DRINK_STEP_ML:-DRINK_STEP_ML);
    if(!pour||amount<DRINK_STEP_ML||key==='plus'&&!pantry2HasStock([drinkPart(pour.f,amount)]))return;
-   stage.dataset.amount=String(amount);opts.innerHTML=dinoRadialPour(stage);
-   (opts.querySelector('[data-radial-click="'+key+'"]:not([aria-disabled=true])')||opts.querySelector('.df-radial-glass'))?.focus();return;
+   stage.dataset.amount=String(amount);
+   // Keep the glass and increment buttons mounted: no blink or focus loss.
+   const glass=opts.querySelector('.df-radial-glass'), less=opts.querySelector('[data-radial-click="less"]'), plus=opts.querySelector('[data-radial-click="plus"]');
+   const canSave=pantry2HasStock([drinkPart(pour.f,amount)]);
+   glass.querySelector('b').textContent=amount+' ml';
+   glass.setAttribute('aria-label','Registrar '+amount+' ml');glass.setAttribute('aria-disabled',String(!canSave));
+   less.setAttribute('aria-disabled',String(amount<=DRINK_STEP_ML));
+   plus.setAttribute('aria-disabled',String(!pantry2HasStock([drinkPart(pour.f,amount+DRINK_STEP_ML)])));
+   opts.querySelector('small').textContent=canSave?'Pulsa el vaso para añadir':'Quedan '+Math.floor((pantry2Stock(pour.f.id).qty+1e-9)/drinkStockUnitsPerMl(pour.f))+' ml';
+   const image=glass.querySelector('svg');
+   if(!dinoRadialReduce()&&image.animate)image.animate([{scale:'1'},{scale:'1.045'},{scale:'1'}],{duration:195,easing:'ease-out'});
+   if(button.getAttribute('aria-disabled')==='true')glass.focus({preventScroll:true});
+   return;
   }
   if(key==='save-pour'){
    const pour=dinoRadialPourParts(stage);
    if(!pour||!pantry2HasStock([pour.part]))throw Error('No quedan existencias para ese vaso.');
-   dinoRadialSave(pour.choice,dinoRadialFoodIcon(pour.choice,'drink'),[pour.part]);return;
+   dinoRadialSave(pour.choice,dinoRadialFoodIcon(pour.choice,'drink'),[pour.part],button);return;
   }
   if(key==='item'){
    const choice=dinoRadialInventory(selectedDate)[stage.dataset.level]?.find(x=>(x.tupperId||x.foodId||x.id)===button.dataset.ref);
@@ -1627,7 +1670,7 @@ document.addEventListener('click',event=>{
     stage.dataset.pour=button.dataset.ref;stage.dataset.amount=String(DRINK_DEFAULT_ML);
     dinoRadialMove(card,'pour','in',button);return;
    }
-   dinoRadialSave(choice,button.dataset.icon);return;
+   dinoRadialSave(choice,button.dataset.icon,undefined,button);return;
   }
   if(key==='root'&&button===center&&center.getAttribute('aria-expanded')==='false'&&diaryDetails){
    diaryDetails=null;render();
@@ -1639,9 +1682,13 @@ document.addEventListener('click',event=>{
   dinoRadialMove(card,key,button===center&&center.getAttribute('aria-expanded')==='true'?'out':'in',button);
  }catch(e){result.textContent=e.message;toast(e.message);}
 });
-function dinoRadialSave(choice,icon,override){
+function dinoRadialSave(choice,icon,override,button){
  const date=selectedDate,owner=account?.id;
+ const radial=button?.closest('.df-radial-live');
+ const stage=radial?.querySelector('[data-radial-stage]');
+ if(stage)stage.dataset.transition='running';
  let entry;
+ try{
  if(choice.tupperId){
   entry=pantry2EatTupper(choice.tupperId,date);
   changed();
@@ -1651,18 +1698,22 @@ function dinoRadialSave(choice,icon,override){
   const parts=qty.map(p=>makePart(...p)),recipe=choice.id?RECIPES.find(r=>r.id===choice.id):null;
   entry=saveFoodEntry({date,parts,recipe,title:choice.name,meal:inferFoodMeal(date,parts,recipe),celebrate:false});
  }
+ }catch(error){if(stage)stage.dataset.transition='';throw error;}
  const current=document.querySelector('.df-radial-live');
  if(!current)return;
  const activeStage=current.querySelector('[data-radial-stage]');
  activeStage.dataset.transition='running';
  const center=current.querySelector('.df-radial-center'), status=current.querySelector('[data-radial-result]');
- center.disabled=true;center.textContent='…';
+ center.setAttribute('aria-disabled','true');activeStage.dataset.saving='true';
+ button?.setAttribute('data-chosen','true');
  status.textContent='Guardando '+entry.title;
  void persistNow().then(saved=>{
   if(!current.isConnected||account?.id!==owner||selectedDate!==date)return;
-  center.disabled=false;activeStage.dataset.transition='';
+  delete activeStage.dataset.saving;
+  center.removeAttribute('aria-disabled');
   if(saved){dinoRadialConfirm(current,entry.title,icon||'🍽️');return;}
-  center.textContent='+';
+  activeStage.dataset.transition='';
+  dinoRadialSet(current,'closed','out',undefined,false);
   status.textContent='Anotado en esta sesión; sincronización pendiente.';
   center.focus({preventScroll:true});
   toast('Anotado en esta sesión; sincronización pendiente.');
@@ -1713,8 +1764,8 @@ function dinoRadialConfirm(card,title,icon){
    layer.remove();
    if(!card.isConnected)return;
    note.animate([{opacity:1},{opacity:0}],{duration:240,fill:'forwards'});
-   center.animate([{opacity:1},{opacity:.28},{opacity:1}],{duration:350,easing:'ease-in-out'});
-   setTimeout(reset,170);
+   const finish=center.animate([{scale:'1'},{scale:'.95'}],{duration:240,easing:'ease-in-out'});
+   finish.onfinish=reset;
   },960);
  };
 }
