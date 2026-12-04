@@ -1612,7 +1612,10 @@ function dinoRadialMove(card,key,direction,from){
   if(key==='closed'||direction==='out')center.focus({preventScroll:true});
   else (opts.querySelector('.df-radial-glass')||opts.querySelector('button')||center).focus({preventScroll:true});
  };
- if(dinoRadialReduce()||typeof center.animate!=='function'){apply();return;}
+ if(dinoRadialReduce()||typeof center.animate!=='function'){
+  stage.querySelectorAll('.df-radial-halo > i').forEach(ring=>ring.getAnimations?.().forEach(a=>a.cancel()));
+  apply();return;
+ }
  const opening=from===center&&key==='root'&&center.getAttribute('aria-expanded')==='false';
  if(from&&from!==center)from.dataset.chosen='true';
  if(dinoRadialTint[key])stage.style.setProperty('--df-choice',dinoRadialTint[key]);
@@ -1737,7 +1740,7 @@ function dinoRadialConfirm(card,title,icon){
  const reset=()=>{
   if(!card.isConnected)return;
   stage.dataset.transition='';stage.querySelector('.df-radial-confirmation')?.remove();
-  dinoRadialSet(card,'closed','out');center.focus({preventScroll:true});
+  dinoRadialSet(card,'closed','out',undefined,false);center.focus({preventScroll:true});
  };
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
   center.textContent=icon;
