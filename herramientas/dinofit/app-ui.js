@@ -584,8 +584,9 @@ function renderDinoContent(content,markup){
  if(activeView!=='today'||dashboardArea!=='nutrition'){
   dinoNutritionRender=null;content.innerHTML=markup;return false;
  }
- const next=document.createElement('template');next.innerHTML=markup;
- if(!next.content){content.innerHTML=markup;dinoNutritionRender=null;return true;}
+ const next=document.createElement?.('template');
+ if(!next?.content){content.innerHTML=markup;dinoNutritionRender=null;return true;}
+ next.innerHTML=markup;
  const panel=next.content.querySelector('#dashboard-panel');
  const radial=panel?.querySelector(':scope > .df-radial-live');
  const signature=panel?.querySelector(':scope > .nutrition-overview')?.outerHTML||'';
