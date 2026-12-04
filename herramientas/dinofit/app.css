@@ -949,9 +949,21 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .df-radial-option:hover path,.df-radial-option:focus-visible path,.df-radial-option[data-chosen] path{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--df-gajo),transparent 57%))}
 .df-radial[data-level="confirm"] .df-radial-center{width:63px;height:63px;font-size:30px;pointer-events:none}
 .df-radial-confirmation{position:absolute;top:calc(50% + 45px);left:50%;width:100%;text-align:center;transform:translateX(-50%);color:#c4f6d6;font-size:.81rem;font-weight:650;pointer-events:none;animation:df-radial-label-in .48s ease both}
-.df-radial-sparks{position:absolute;inset:0;pointer-events:none}
-.df-radial-sparks i{position:absolute;inset:auto;left:50%;top:50%;font-size:13px;font-style:normal;color:#a8f3c7;border:0;box-shadow:none;text-shadow:0 0 6px #7ce6ab;animation:df-radial-drift .8s ease-out both;animation-delay:var(--sd)}
-@keyframes df-radial-drift{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}24%{opacity:.83}100%{opacity:0;transform:translate(calc(-50% + var(--sx)),calc(-50% + var(--sy))) scale(.45)}}
+.df-radial-sparks{position:absolute;inset:0;pointer-events:none;z-index:5}
+.df-radial-spark{position:absolute;left:50%;top:50%;width:var(--size);height:var(--size);color:#70ffa1;filter:drop-shadow(0 0 7px #34fc7faa);opacity:0;animation:df-radial-drift .78s var(--sd) cubic-bezier(.15,.55,.3,1) both}
+.df-radial-spark:nth-child(3n){color:#c4ffda}
+.df-radial-spark:nth-child(4n){color:#3ff187}
+.df-radial-spark-star::before,.df-radial-spark-plus::before,.df-radial-spark-plus::after{content:"";position:absolute;background:currentColor}
+.df-radial-spark-star::before{inset:0;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+.df-radial-spark-plus::before{inset:42% 0;border-radius:4px}
+.df-radial-spark-plus::after{inset:0 42%;border-radius:4px}
+@keyframes df-radial-drift{
+ 0%{opacity:0;transform:translate(-50%,-50%) translate(calc(var(--sx)*.18),calc(var(--sy)*.18)) scale(.42)}
+ 26%{opacity:1;transform:translate(-50%,-50%) translate(calc(var(--sx)*.62),calc(var(--sy)*.62)) scale(1.05)}
+ 57%{opacity:.9;transform:translate(-50%,-50%) translate(calc(var(--sx)*.89),calc(var(--sy)*.89)) scale(.92)}
+ 100%{opacity:0;transform:translate(-50%,-50%) translate(var(--sx),var(--sy)) scale(.58)}
+}
+@media(prefers-reduced-motion:reduce){.df-radial-sparks{display:none}}
 @keyframes df-radial-label-in{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.df-radial-option:nth-child(n),.df-radial[data-ripple="out"] .df-radial-option,.df-radial-confirmation{animation:none}}
 

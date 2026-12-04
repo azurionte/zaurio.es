@@ -1740,7 +1740,7 @@ function dinoRadialConfirm(card,title,icon){
  stage.dataset.level='confirm';stage.dataset.transition='running';center.setAttribute('aria-label','A\u00f1adido: '+title);
  const reset=()=>{
   if(!card.isConnected)return;
-  stage.dataset.transition='';stage.querySelector('.df-radial-confirmation')?.remove();
+  stage.dataset.transition='';stage.querySelector('.df-radial-confirmation')?.remove();stage.querySelector('.df-radial-sparks')?.remove();
   dinoRadialSet(card,'closed','out',undefined,false);center.focus({preventScroll:true});
  };
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -1757,11 +1757,19 @@ function dinoRadialConfirm(card,title,icon){
   center.textContent=icon;
   const note=document.createElement('span');note.className='df-radial-confirmation';note.textContent=title+' \u00b7 A\u00f1adido';stage.append(note);
   const halo=stage.querySelector('.df-radial-halo');
-  const layer=document.createElement('span');layer.className='df-radial-sparks';layer.setAttribute('aria-hidden','true');halo.append(layer);
-  for(let i=0;i<12;i++){
-   const dot=document.createElement('i');dot.textContent=i%3?'✦':'·';
-   const angle=i*Math.PI/6, r=35+(i%3)*10;
-   dot.style.setProperty('--sx',(Math.cos(angle)*r).toFixed(1)+'px');dot.style.setProperty('--sy',(Math.sin(angle)*r).toFixed(1)+'px');dot.style.setProperty('--sd',(i%4)*32+'ms');layer.append(dot);
+  const layer=document.createElement('span');
+  layer.className='df-radial-sparks';layer.setAttribute('aria-hidden','true');stage.append(layer);
+  for(let i=0;i<18;i++){
+   const spark=document.createElement('span'), outer=i>=10;
+   const index=outer?i-10:i, count=outer?8:10;
+   const angle=(index/count+(outer ? .055 : 0))*Math.PI*2;
+   const radius=(outer?83:50)+(index%3)*9;
+   spark.className='df-radial-spark '+((index+Number(outer))%3===0?'df-radial-spark-plus':'df-radial-spark-star');
+   spark.style.setProperty('--sx',(Math.cos(angle)*radius).toFixed(1)+'px');
+   spark.style.setProperty('--sy',(Math.sin(angle)*radius).toFixed(1)+'px');
+   spark.style.setProperty('--sd',((outer?100:10)+(index%4)*24)+'ms');
+   spark.style.setProperty('--size',(outer?25+(index%3)*4:20+(index%3)*3)+'px');
+   layer.append(spark);
   }
   halo.querySelectorAll(':scope > i').forEach((ring,i)=>{ring.getAnimations().forEach(a=>a.cancel());ring.animate([{transform:'scale(.38)',opacity:0},{opacity:.44,offset:.35},{transform:'scale(.91)',opacity:0}],{duration:860,delay:i*100,easing:'ease-in-out'});});
   center.animate([{transform:'translate(-50%,-50%) scale(.83)',opacity:.46},{transform:'translate(-50%,-50%) scale(1.09)',opacity:1},{transform:'translate(-50%,-50%) scale(1)',opacity:1}],{duration:490,easing:'ease-out'});
