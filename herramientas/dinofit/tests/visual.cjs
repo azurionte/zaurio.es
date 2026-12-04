@@ -192,6 +192,7 @@ async function main(){
   assert.equal(await page.locator('.quick-foods-section').count(),0,'only the radial control under the summary');
   await radialOpen();await radial.getByText('No hay existencias disponibles.').waitFor();
   await radialCenter.click();
+  await page.waitForFunction(()=>document.querySelector('[data-radial-stage]').dataset.level==='closed');
   const stockBeforeQuickChecks=await page.evaluate(()=>structuredClone(state.pantry));
   await page.evaluate(()=>{
    state.foods.push({id:'mercadona-3819',name:'Pl\u00e1tano de Canarias',unit:'g',factor:1,kcal:96,category:'fruit'});
@@ -204,19 +205,21 @@ async function main(){
    const stage=center.closest('[data-radial-stage]'), opts=stage.querySelector('[data-radial-options]');
    const ring=stage.querySelector('.df-radial-halo>i');
    center.click();
-   const immediately=opts.childElementCount===0, plusGone=center.textContent!=='+';
-   let waveSeen=false;
+   const immediately=opts.childElementCount===0;
+   let waveSeen=false, pressedAway=false;
    for(let frame=0;frame<70&&!opts.childElementCount;frame++){
     await new Promise(resolve=>requestAnimationFrame(resolve));
     if(!opts.childElementCount&&Number(getComputedStyle(ring).opacity)>.16)waveSeen=true;
+    if(!opts.childElementCount&&Number(getComputedStyle(center).opacity)<.67)pressedAway=true;
    }
-   return {width,pulse,reduced,immediately,waveSeen,plusGone};
+   return {width,pulse,reduced,immediately,waveSeen,pressedAway,plusGone:center.textContent!=='+'};
   });
   assert.equal(sequence.width,72);
   if(!sequence.reduced){
    assert.equal(sequence.pulse,'df-radial-invite');
    assert.equal(sequence.immediately,true,'no option mounts at the beginning of the wave');
-   assert.equal(sequence.plusGone,true,'the + disappears before the options');
+   assert.equal(sequence.pressedAway,true,'the center visibly recedes before the options');
+   assert.equal(sequence.plusGone,true,'the + is replaced by Back when the options mount');
    assert.equal(sequence.waveSeen,true,'the inward wave is visible before any option mounts');
   }
   const banana='\u{1f34c}';
@@ -231,15 +234,40 @@ async function main(){
   await page.evaluate(()=>{DinoPantry.recount('milk',360);DinoPantry.recount('cola',400);render()});
   await radialOpen('drink');await radialChoose('cola');
   await radial.getByRole('button',{name:'Registrar 250 ml'}).waitFor();
+  await page.evaluate(()=>{window.dfTestGlass=document.querySelector('.df-radial-glass');window.dfTestRadial=document.querySelector('.df-radial-live');window.dfTestRadialRect=window.dfTestRadial.getBoundingClientRect().height;});
   await radial.getByRole('button',{name:'Añadir 50 ml'}).click();
   await radial.getByRole('button',{name:'Registrar 300 ml'}).waitFor();
+  assert.ok(await page.evaluate(()=>window.dfTestGlass===document.querySelector('.df-radial-glass')),'amount changes keep the glass mounted');
+  assert.equal(await page.locator(':focus').getAttribute('data-radial-click'),'plus','amount changes retain focus');
+  await page.evaluate(()=>render());
+  assert.ok(await page.evaluate(()=>window.dfTestGlass===document.querySelector('.df-radial-glass')),'unrelated renders keep the glass mounted');
   await radial.getByRole('button',{name:'Restar 50 ml'}).click();
   const beforePour=await page.evaluate(()=>state.logs.length);
+  await page.evaluate(()=>{persistNow=()=>new Promise(resolve=>{window.dfTestSaved=resolve;});});
   await radial.getByRole('button',{name:'Registrar 250 ml'}).click();
+  const inFlight=await page.evaluate(()=>({
+   same:window.dfTestRadial===document.querySelector('.df-radial-live'),size:window.dfTestRadial.getBoundingClientRect().height,
+   previousSize:window.dfTestRadialRect,center:window.dfTestRadial.querySelector('.df-radial-center').textContent,
+   pending:window.dfTestRadial.querySelector('[data-radial-stage]').dataset.saving,
+   confirmed:!!window.dfTestRadial.querySelector('.df-radial-confirmation')
+  }));
+  assert.deepEqual(inFlight,{same:true,size:inFlight.previousSize,previousSize:inFlight.previousSize,center:'←',pending:'true',confirmed:false},'pending save must not re-create, move or confirm the radial');
+  await page.evaluate(()=>{window.dfTestSaved(true);persistNow=async()=>true;});
   await radialDone('Coca-Cola');
   assert.equal(await page.evaluate(()=>state.logs.length),beforePour+1);
   assert.equal(await page.evaluate(()=>state.logs.at(-1).parts[0].qty),250);
   assert.equal(await page.evaluate(()=>DinoPantry.stock('cola').qty),150);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const instant=await page.evaluate(()=>{
+   const stage=document.querySelector('[data-radial-stage]'),center=stage.querySelector('.df-radial-center');
+   center.click();
+   const opened=stage.dataset.level==='root', wait=stage.dataset.transition==='running';
+   const rings=[...stage.querySelectorAll('.df-radial-halo>i')].flatMap(el=>el.getAnimations()).length;
+   center.click();
+   return {opened,wait,rings,closed:stage.dataset.level==='closed'};
+  });
+  assert.deepEqual(instant,{opened:true,wait:false,rings:0,closed:true},'reduced motion is immediately operable with no wave');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(()=>{state.logs.pop();render()});
   if(name==='iphone'){
    for(const narrow of [320,350,390]){

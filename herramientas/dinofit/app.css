@@ -1012,7 +1012,7 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
  box-shadow:inset 0 1px color-mix(in srgb,var(--df-meal-accent) 21%,transparent);
 }
 #diary-details-panel .food-card-bottom>strong{color:var(--df-meal-accent)}
-.df-radial-live[inert]{visibility:hidden}
+.df-radial-live[inert]{opacity:0;visibility:hidden}
 .df-radial-live .df-radial-option path{
  fill:var(--df-facet);stroke:color-mix(in srgb,var(--df-gajo) 73%,#243550);stroke-width:1.15;
  filter:drop-shadow(0 0 4px color-mix(in srgb,var(--df-gajo) 28%,transparent));
@@ -1028,11 +1028,48 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .df-radial-live .df-radial-option .df-radial-label b{text-shadow:0 1px 5px #0e162a}
 @media(prefers-reduced-motion:no-preference){
  .df-radial-live .df-radial[data-ripple=in] .df-radial-option:nth-child(n){
-  animation:df-facet-arrive 380ms cubic-bezier(.17,.8,.24,1) calc(var(--i)*18ms) backwards;
+  animation:df-facet-arrive 290ms cubic-bezier(.15,.83,.24,1) calc(var(--i)*11ms) backwards;
  }
 }
 @keyframes df-facet-arrive{
- from{opacity:0;transform:scale(1.075) rotate(-5deg)}
- 67%{opacity:1;transform:scale(.991) rotate(.55deg)}
+ from{opacity:0;transform:scale(1.045)}
  to{opacity:1;transform:none}
+}
+
+/* Feedback responds on contact, without moving the surrounding layout. */
+.df-radial-live,.diary-chart-grid{--df-responsive-ease:cubic-bezier(.18,.83,.24,1)}
+.df-radial-live .df-radial-center,.df-radial-pour button,.diary-icon-button,
+.diary-meal-step[data-action],.dino-sync,.calendar-bar .arrow{touch-action:manipulation}
+.df-radial-live .df-radial-center:active:not([aria-disabled=true]),
+.df-radial-pour button:active:not([aria-disabled=true]){scale:.935}
+.diary-icon-button:active,.diary-meal-step[data-action]:active,
+.dino-sync:active,.calendar-bar .arrow:active{scale:.95}
+.df-radial-live .df-radial-option:active path,.df-radial-live [data-chosen=true] path{
+ stroke:var(--df-gajo);filter:brightness(1.26)
+}
+.df-radial-live .df-radial-option:active .df-radial-label{color:#fff;opacity:.85}
+.df-radial-live [data-saving=true] .df-radial-center::before{
+ content:"";position:absolute;inset:-4px;border:1px solid #a6f2c055;
+ border-top-color:#c3ffe0;border-radius:inherit;pointer-events:none
+}
+.diary-gauge,.diary-donut,.diary-macro-legend,.df-radial-pour b,.food-card-bottom,
+.history-table td,.calendar-bar .date-info{font-variant-numeric:tabular-nums}
+.dino-sync #saveStatus{min-inline-size:12.5ch;text-align:center}
+@media(prefers-reduced-motion:no-preference){
+ .df-radial-live{transition:opacity 160ms ease-out}
+ .df-radial-live .df-radial-center{
+  transition:scale 150ms var(--df-responsive-ease),top 220ms var(--df-responsive-ease),
+   border-color 220ms ease,box-shadow 220ms ease,background 220ms ease
+ }
+ .df-radial-pour button,.diary-icon-button,.diary-meal-step[data-action],.calendar-bar .arrow{
+  transition:scale 150ms cubic-bezier(.18,.83,.24,1),background-color 170ms ease,color 170ms ease
+ }
+ .dino-sync{transition:scale 150ms cubic-bezier(.18,.83,.24,1),background-color 180ms ease,border-color 180ms ease,color 180ms ease}
+ .df-radial-live .df-radial-center:active,.df-radial-pour button:active,.diary-icon-button:active,
+ .diary-meal-step[data-action]:active,.dino-sync:active,.calendar-bar .arrow:active{transition-duration:45ms}
+ .df-radial-live [data-saving=true] .df-radial-center::before{animation:dino-sync-spin .85s linear infinite}
+}
+@media(prefers-reduced-motion:reduce){
+ .df-radial-live .df-radial-center:active,.df-radial-pour button:active,.diary-icon-button:active,
+ .diary-meal-step[data-action]:active,.dino-sync:active,.calendar-bar .arrow:active{scale:1;filter:brightness(1.16)}
 }
