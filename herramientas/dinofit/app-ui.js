@@ -30,24 +30,57 @@ function dinoSlide(element,key,dx=0,dy=0,options={}){
 }
 function renderCalendar(){
  const el=$('#calendarBar');if(!el)return;
- const today=isoToday(),isNow=selectedDate===today;
- el.innerHTML='<button class="arrow" data-action="date-prev" type="button" aria-label="Día anterior">‹</button>'+
-  '<label class="date-info"><strong aria-hidden="true">'+htmlSafe(readableDate(selectedDate))+'</strong>'+
+ const dateText=readableDate(selectedDate),hideToday=selectedDate===isoToday();
+ // Keep the native date field and buttons alive during renders and account syncs.
+ if(!el.querySelector('#globalDate'))el.innerHTML=
+  '<button class="arrow" data-action="date-prev" type="button" aria-label="Día anterior">‹</button>'+
+  '<label class="date-info"><strong aria-hidden="true">'+htmlSafe(dateText)+'</strong>'+
   '<input type="date" id="globalDate" aria-label="Elegir día" value="'+htmlSafe(selectedDate)+'"></label>'+
   '<button class="arrow" data-action="date-next" type="button" aria-label="Día siguiente">›</button>'+
-  (!isNow?'<button class="today" data-action="date-today" type="button">Hoy</button>':'');
+  '<button class="today" data-action="date-today" type="button"'+(hideToday?' hidden':'')+'>Hoy</button>';
+ const input=el.querySelector('#globalDate'),label=el.querySelector('.date-info strong'),today=el.querySelector('.today');
+ if(!input||!label||!today)return;
+ if(label.textContent!==dateText)label.textContent=dateText;
+ if(input.value!==selectedDate)input.value=selectedDate;
+ if(hideToday&&document.activeElement===today)el.querySelector('[data-action="date-next"]').focus({preventScroll:true});
+ today.hidden=hideToday;
+}
+let dinoNavMeasured;
+function syncDinoNav(){
+ const nav=$('#dinoSidebar .nav'),selected=nav?.querySelector('[aria-current="page"]');
+ if(!selected)return;
+ const root=nav.getBoundingClientRect(),item=selected.getBoundingClientRect();
+ if(!item.width||!item.height)return;
+ nav.style.setProperty('--dino-nav-x',(item.left-root.left+nav.scrollLeft)+'px');
+ nav.style.setProperty('--dino-nav-y',(item.top-root.top+nav.scrollTop)+'px');
+ nav.style.setProperty('--dino-nav-w',item.width+'px');
+ nav.style.setProperty('--dino-nav-h',item.height+'px');
+ nav.dataset.dinoNavReady='';
+ if(nav!==dinoNavMeasured&&typeof ResizeObserver==='function'){
+  dinoNavMeasured=nav;
+  const observer=new ResizeObserver(syncDinoNav);
+  observer.observe(nav);
+  [...nav.querySelectorAll('button[data-view]')].forEach(button=>observer.observe(button));
+ }
 }
 function syncSidebarUI(){
  const sidebar=$('#dinoSidebar'),toggle=$('#sidebarToggle'),page=$('#privatePage');
  if(!sidebar||!toggle||!page)return;
  const label=sidebarCollapsed?'Mostrar navegación':'Ocultar navegación';
- sidebar.hidden=sidebarCollapsed;
+ if(sidebarCollapsed&&sidebar.contains(document.activeElement))toggle.focus({preventScroll:true});
+ sidebar.inert=sidebarCollapsed;
  page.classList.toggle('dino-sidebar-closed',sidebarCollapsed);
  toggle.setAttribute('aria-expanded',String(!sidebarCollapsed));
  toggle.setAttribute('aria-label',label);
  toggle.title=label;
 }
 function toggleDinoSidebar(){
+ // Record the live open/closed state before enabling interpolated layout.
+ const page=$('#privatePage');
+ if(page&&!page.classList.contains('dino-sidebar-motion')){
+  page.classList.add('dino-sidebar-motion');
+  page.getBoundingClientRect();
+ }
  sidebarCollapsed=!sidebarCollapsed;
  try{localStorage.setItem('dino-sidebar-collapsed',String(sidebarCollapsed))}catch{}
  syncSidebarUI();
@@ -804,6 +837,7 @@ function render(animateDiary=false){
   if(current)b.setAttribute('aria-current','page');
   else b.removeAttribute('aria-current');
  }
+ syncDinoNav();
  const content=$('#content');if(!content)return;
  // Updating the calendar or sync status must not destroy an open purchase draft.
  if(activeView==='compra'&&content.querySelector('#compra-dialog[open]'))return;
@@ -1156,8 +1190,27 @@ function moveReminderWithOrderDate(editor){
  editor.elements.reminderDate.value=next;
  rememberPurchaseDraft(editor);
 }
+const dinoShopClosing=new WeakSet();
+function animateShopDialog(dialog){
+ dinoAnimate(dialog,'shop-open',[{opacity:.52,translate:'0px 10px',scale:'.98'},{opacity:1,translate:'0px 0px',scale:'1'}],{duration:245});
+}
+function closeShopDialog(dialog){
+ if(!dialog?.open||dinoShopClosing.has(dialog))return;
+ const style=getComputedStyle(dialog);
+ const from={opacity:style.opacity,translate:style.translate,scale:style.scale};
+ dinoShopClosing.add(dialog);
+ dialog.dataset.dinoShopClosing='';
+ dialog.inert=true;
+ const finish=()=>{
+  dinoShopClosing.delete(dialog);delete dialog.dataset.dinoShopClosing;dialog.inert=false;
+  if(dialog.open)dialog.close();
+ };
+ const motion=dinoAnimate(dialog,'shop-close',[from,{opacity:0,translate:'0px 8px',scale:'.985'}],{duration:165,fill:'forwards'});
+ if(motion)motion.finished.then(()=>{finish();motion.cancel();},finish);else finish();
+}
 function viewOrder(existing=null,draft=null){
- const d=document.querySelector('#compra-dialog');if(!d)return;
+ const d=document.querySelector('#compra-dialog');if(!d||d.open)return;
+ const opener=document.activeElement,openerAction=opener?.dataset.shop,openerId=opener?.dataset.id;
  editorDraft={id:draft?.id||existing?.id||crypto.randomUUID(),expected:draft?draft.expected:existing};
  const savedDates=draft?.dates;
  const suggested=existing||nextPurchaseDates(currentShop().orders),start=suggested.coverStart,last=usualPurchase(currentShop().orders);
@@ -1178,8 +1231,18 @@ function viewOrder(existing=null,draft=null){
  (hasReceipt?'<aside class="compra-receipt"><span>Total estimado del pedido</span><strong>'+eur.format(existing.totalCents/100)+'</strong>'+(existing.feesCents?'<small>Incluye '+eur.format(existing.feesCents/100)+' de preparación o envío.</small>':'')+'</aside>':'')+
  '<p id="compra-form-error" class="compra-form-error" role="alert" hidden></p></div>'+
  '<footer class="compra-modal-foot"><div class="compra-total"><span>Subtotal estimado de productos</span><output id="compra-total"></output></div><button class="click primary">Guardar compra</button></footer></form>';
- d.addEventListener('close',()=>{productObserver?.disconnect();editorDraft=null;if(activeView==='compra')render();},{once:true});
- d.oncancel=e=>{if(compraSaving||document.querySelector('#compra-catalog-dialog[open]'))e.preventDefault();};
+ d.addEventListener('close',()=>{
+  productObserver?.disconnect();editorDraft=null;
+  if(activeView!=='compra')return;
+  const returnFocus=document.activeElement===opener||document.activeElement===document.body;
+  render();
+  if(returnFocus&&openerAction){
+   const controls=[...document.querySelectorAll('#content [data-shop]')];
+   (controls.find(control=>control.dataset.shop===openerAction&&control.dataset.id===openerId)||
+    controls.find(control=>control.dataset.shop==='new'))?.focus({preventScroll:true});
+  }
+ },{once:true});
+ d.oncancel=e=>{e.preventDefault();if(!compraSaving&&!document.querySelector('#compra-catalog-dialog[open]'))closeShopDialog(d);};
  const editor=d.querySelector('#compra-order');
  let previousLead=purchaseLeadDates(savedDates?.coverStart||start);
  editor.elements.orderDate.addEventListener('change',()=>moveReminderWithOrderDate(editor));
@@ -1192,7 +1255,7 @@ function viewOrder(existing=null,draft=null){
   }
   previousLead=nextLead;totals();rememberPurchaseDraft(editor);
  });
- d.showModal();totals();prepareProductImages(d);
+ d.showModal();animateShopDialog(d);totals();prepareProductImages(d);
 }
 function collected(el){
  const name=el.elements.producto.value.trim();
@@ -1286,11 +1349,12 @@ function openPurchaseCatalog(opener){
   if(next===undefined)return;ev.preventDefault();chooseCatalogCategory(next,true);
  });
  // Populate after opening so the photo observer observes the top layer.
- dialog.showModal();renderCatalogProducts();
+ dialog.oncancel=e=>{e.preventDefault();closeShopDialog(dialog);};
+ dialog.showModal();animateShopDialog(dialog);renderCatalogProducts();
 }
 function catalogFeedback(text){
  const feedback=catalogSession?.dialog.querySelector('.compra-catalog-feedback');
- if(feedback)feedback.textContent=text;
+ if(feedback){feedback.textContent=text;dinoSlide(feedback,'shop-feedback',0,4,{duration:180});}
 }
 function addCatalogSelection(entry){
  const session=catalogSession;if(!session?.form.isConnected||!entry?.product?.name)return false;
@@ -1438,7 +1502,7 @@ async function saveOrder(item,expected,msg,form=null){
  if(result.kind==='ok'||result.kind==='committed-with-local-edits'){
   forgetPurchaseDraft(item.id);
   const dialog=document.querySelector('#compra-dialog');
-  if(form&&dialog?.open)dialog.close();
+  if(form&&dialog?.open)closeShopDialog(dialog);
   const stock=result.detail;
   if(stock&&item.inventoryReceived&&stock.skipped&&stock.linked)msg+=' Los demás productos no estaban vinculados.';
   if(stock&&item.inventoryReceived&&!stock.linked)msg='Recepción guardada. No se añadieron existencias: no hay productos vinculados a Despensa.';
@@ -1469,6 +1533,7 @@ document.addEventListener('submit',e=>{
  const form=e.target;
  if(!form.matches('#compra-order,#compra-plan,.compra-override,#compra-catalog-manual'))return;
  e.preventDefault();e.stopImmediatePropagation();
+ if(form.closest('[data-dino-shop-closing]'))return;
  if(form.id==='compra-catalog-manual'){addManualCatalogProduct(form);return;}
  const data=Object.fromEntries(new FormData(form));
  if(form.id==='compra-order'){
@@ -1623,6 +1688,7 @@ function reportPush(msg){pushStatus=msg;const el=document.querySelector('#compra
 document.addEventListener('click',e=>{
  const button=e.target.closest('[data-shop]');if(!button)return;
  e.preventDefault();e.stopImmediatePropagation();
+ if(button.closest('[data-dino-shop-closing]'))return;
  const a=button.dataset.shop;
  if(a==='retry-outbox'){outboxDelay=8000;void resumeCompraOutbox(true);}
  else if(a==='discard-blocked'){
@@ -1633,7 +1699,7 @@ document.addEventListener('click',e=>{
  else if(a==='continue-draft'){const draft=readPurchaseDraft();if(draft?.id)viewOrder(draft.expected,draft);}
  else if(a==='discard-draft'){const draft=readPurchaseDraft();if(draft&&confirm('¿Descartar este borrador?')){forgetPurchaseDraft(draft.id);render();}}
  else if(a==='new'){if(readPurchaseDraft()&&!confirm('Hay un borrador sin guardar. ¿Quieres descartarlo y empezar otra compra?'))return;const draft=readPurchaseDraft();if(draft)forgetPurchaseDraft(draft.id);viewOrder();}
- else if(a==='close')document.querySelector('#compra-dialog')?.close();
+ else if(a==='close'){if(!compraSaving)closeShopDialog(button.closest('dialog'));}
  else if(a==='edit'){
   const existing=orders().find(o=>o.id===button.dataset.id),draft=readPurchaseDraft();if(!existing)return;
   if(draft?.id===existing.id){viewOrder(draft.expected,draft);return;}
@@ -1650,7 +1716,7 @@ document.addEventListener('click',e=>{
    items:previous.items.map(x=>({...x,id:x.id||crypto.randomUUID(),inventory:x.inventory||globalThis.suggestDinoCompraInventory?.(x)||undefined}))});
   if(item)void saveOrder(item,previous,received?'Recepción guardada. Los productos reconocidos se han añadido a Despensa.':purchased?'Compra marcada como comprada.':'Compra marcada como pendiente.');
  }else if(a==='add')openPurchaseCatalog(button);
- else if(a==='catalog-close')catalogSession?.dialog.close();
+ else if(a==='catalog-close')closeShopDialog(catalogSession?.dialog);
  else if(a==='catalog-category')chooseCatalogCategory(Number(button.dataset.index));
  else if(a==='catalog-add'){
   const i=Number(button.dataset.index);if(Number.isInteger(i)&&i>=0)addCatalogSelection(catalogSession?.entries[i]);

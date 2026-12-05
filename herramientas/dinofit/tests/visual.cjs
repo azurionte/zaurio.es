@@ -192,11 +192,34 @@ async function main(){
   assert.equal(await motion('date-label'),false,'reduced motion has no date travel');
   await page.evaluate(()=>selectCalendarDay('2026-04-18'));
   await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.evaluate(()=>{
+   window.retainedDate=document.querySelector('#globalDate');
+   window.retainedDate.focus();
+   render();
+  });
+  assert.ok(await page.evaluate(()=>window.retainedDate===document.querySelector('#globalDate')&&document.activeElement===window.retainedDate),'rerender keeps the real date input and focus');
+  const navMotion=()=>page.evaluate(()=>{
+   const slider=document.querySelector('#dinoSidebar .nav');
+   return slider.dataset.dinoNavReady===''&&parseFloat(slider.style.getPropertyValue('--dino-nav-w'))>0;
+  });
+  assert.equal(await navMotion(),true,'active navigation has a measured live indicator');
   await page.getByRole('button',{name:'Ocultar navegación'}).click();
-  assert.ok(!(await page.locator('#dinoSidebar').isVisible()),'sidebar can be hidden');
+  assert.ok(await page.evaluate(()=>document.querySelector('#dinoSidebar').inert),'closing navigation cannot capture focus');
+  await page.locator('#dinoSidebar').waitFor({state:'hidden'});
   assert.equal(await page.getByRole('button',{name:'Mostrar navegación'}).getAttribute('aria-expanded'),'false');
   await page.getByRole('button',{name:'Mostrar navegación'}).click();
-  assert.ok(await page.locator('#dinoSidebar').isVisible(),'sidebar can be restored');
+  await page.locator('#dinoSidebar').waitFor({state:'visible'});
+  await page.evaluate(()=>{
+   const toggle=document.querySelector('#sidebarToggle');toggle.click();toggle.click();
+   toast('Primer aviso');toast('Último aviso');
+  });
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#dinoSidebar')).visibility==='visible'&&!document.querySelector('#dinoSidebar').inert);
+  assert.equal(await page.locator('#toast').innerText(),'Último aviso','the latest rapid feedback wins');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(()=>document.querySelector('#sidebarToggle').click());
+  assert.equal(await page.locator('#dinoSidebar').isVisible(),false,'reduced motion closes navigation immediately');
+  await page.evaluate(()=>document.querySelector('#sidebarToggle').click());
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(()=>{
    window.restoreDinoFrom=db.from;window.fixtureReads=0;
    revision=20;
@@ -818,6 +841,13 @@ async function main(){
   assert.ok(pickerFit,'picker does not overflow horizontally');
   await page.screenshot({path:path.join(dir,name+'-compra-catalog.png')});
   await page.keyboard.press('Escape');
+  assert.equal(await picker.evaluate(dialog=>dialog.inert&&dialog.open),true,'catalog begins a visible but inert exit');
+  await picker.evaluate(dialog=>{
+   const form=dialog.querySelector('#compra-catalog-manual');
+   form.elements.nombre.value='No se debe añadir';
+   form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  });
+  assert.equal(await planInputs.count(),15,'submitting during the exit cannot edit the planner');
   await picker.waitFor({state:'hidden'});
   assert.equal(await planner.isVisible(),true,'Escape closes only the picker');
   await page.waitForFunction(()=>document.activeElement?.dataset.shop==='add');

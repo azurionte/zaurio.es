@@ -592,6 +592,7 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .compra-empty svg{width:1.65rem;height:1.65rem;color:var(--compra-green);margin-bottom:.35rem}
 .compra-empty p,.compra-time{font-size:.86rem;color:#afc5b8}
 .compra-dialog{width:min(45rem,calc(100% - 1.4rem));max-width:100%;max-height:calc(100dvh - 1.4rem);overflow:auto;border:1px solid #93cca267;border-radius:20px;padding:0;box-sizing:border-box;color:var(--compra-ink);background:#10201b;box-shadow:0 16px 64px #030706b8;color-scheme:dark}
+.compra-dialog[data-dino-shop-closing]{pointer-events:none}
 .compra-dialog::backdrop{background:rgba(4,10,9,.70);backdrop-filter:blur(3px)}
 .compra-modal-head,.compra-modal-foot{background:#142621;padding:.8rem 1rem;position:sticky;z-index:1;box-shadow:0 0 0 1px var(--compra-edge)}
 .compra-modal-head{top:0}.compra-modal-foot{bottom:0;padding-bottom:max(.8rem,env(safe-area-inset-bottom))}
@@ -957,8 +958,49 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 
 /* One header line: navigation, selected date and account sync. */
 .dino-sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;white-space:nowrap;clip-path:inset(50%);border:0}
-.page.dino-sidebar-closed{grid-template-columns:minmax(0,1fr)}
-#dinoSidebar[hidden]{display:none}
+/* The rail and the calendar stay live while the surrounding layout moves. */
+.page{--dino-rail:218px;grid-template-columns:var(--dino-rail) minmax(0,1fr)}
+.page.dino-sidebar-closed{grid-template-columns:0px minmax(0,1fr)}
+.dino-sidebar-shell{position:sticky;top:0;align-self:start;min-width:0}
+.dino-sidebar-clip{min-width:0;overflow:hidden}
+.dino-sidebar-shell .sidebar{width:var(--dino-rail);position:static}
+.dino-sidebar-closed .dino-sidebar-shell{visibility:hidden}
+.dino-sidebar-closed .sidebar{opacity:0;translate:-12px 0}
+.dino-sidebar-toggle svg path{transform-origin:50% 50%}
+.dino-sidebar-toggle[aria-expanded=false] svg path{transform:translateX(6px)}
+.nav[data-dino-nav-ready]{position:relative;isolation:isolate}
+.nav[data-dino-nav-ready]::before{
+ content:"";position:absolute;inset:0 auto auto 0;z-index:-1;pointer-events:none;
+ width:var(--dino-nav-w);height:var(--dino-nav-h);transform:translate(var(--dino-nav-x),var(--dino-nav-y));
+ border:1px solid #7366a1;border-radius:12px;
+ background:linear-gradient(125deg,#453a70,#324f62);box-shadow:inset 0 1px 0 #f4edff24;
+}
+.nav[data-dino-nav-ready] button{font-weight:650}
+.nav[data-dino-nav-ready] button.selected{background:transparent;border-color:transparent}
+@media(max-width:1150px){.page{--dino-rail:190px}}
+@media(max-width:700px){
+ .dino-sidebar-shell{display:grid;grid-template-rows:1fr;position:static}
+ .dino-sidebar-closed .dino-sidebar-shell{grid-template-rows:0fr}
+ .dino-sidebar-clip{min-height:0}
+ .dino-sidebar-shell .sidebar{width:100%}
+ .dino-sidebar-closed .sidebar{translate:0 -8px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .page.dino-sidebar-motion{transition:grid-template-columns .26s cubic-bezier(.18,.76,.22,1)}
+ .dino-sidebar-motion .dino-sidebar-shell{transition:visibility 0s}
+ .dino-sidebar-motion.dino-sidebar-closed .dino-sidebar-shell{transition-delay:.26s}
+ .dino-sidebar-motion .sidebar{transition:opacity .21s,translate .26s cubic-bezier(.18,.76,.22,1)}
+ .dino-sidebar-toggle svg path{transition:transform .23s cubic-bezier(.18,.76,.22,1)}
+ .nav[data-dino-nav-ready]::before{transition:transform .25s cubic-bezier(.18,.76,.22,1),width .25s cubic-bezier(.18,.76,.22,1),height .25s cubic-bezier(.18,.76,.22,1)}
+ .nav button,.calendar-bar :is(.arrow,.today),.dino-sync,.df-settings-form .click,.dfh-filters .pillbutton,.df-activity-presets .pillbutton,.composition-key,.compra-catalog-tabs button{
+  transition:scale .16s ease-out,background-color .19s,border-color .19s,color .19s,opacity .19s
+ }
+ .nav button:active,.calendar-bar :is(.arrow,.today):active,.dino-sync:not(:disabled):active,.df-settings-form .click:active,.dfh-filters .pillbutton:active,.df-activity-presets .pillbutton:active,.composition-key:active,.compra-catalog-tabs button:active{scale:.97}
+ @media(max-width:700px){
+  .dino-sidebar-motion .dino-sidebar-shell{transition:grid-template-rows .26s cubic-bezier(.18,.76,.22,1),visibility 0s}
+  .dino-sidebar-motion.dino-sidebar-closed .dino-sidebar-shell{transition-delay:0s,.26s}
+ }
+}
 .topbar{grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(4px,1vw,12px);min-height:44px;margin-bottom:clamp(11px,1.8vw,22px)}
 .topbar .calendar-bar{grid-row:1;grid-column:2;justify-self:center;max-width:100%;min-width:0;gap:4px;padding:4px}
 .calendar-bar .date-info{position:relative;display:grid;place-items:center;min-width:0;min-height:33px;padding:0 6px;cursor:pointer}
