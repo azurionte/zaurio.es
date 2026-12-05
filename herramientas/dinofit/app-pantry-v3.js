@@ -445,13 +445,21 @@ if(typeof document!=='undefined'&&document.addEventListener){
    const button=$('#pantry3BuyForm .pantry3-submit');if(button)button.textContent=counted?'Guardar existencias':'Registrar compra';
   }
   if(event.target.matches('#pantry2CookForm [name="count"]')){
+   for(const button of $('#pantry2CookForm')?.querySelectorAll('.pantry3-cook-count button')||[]){
+    const selected=button.dataset.value===event.target.value;
+    button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));
+   }
    for(const row of $('#pantry2IngredientRows')?.children||[])if(row.dataset.pantry3Fraction)pantry3ApplyPortion(row,Number(row.dataset.pantry3Fraction));
   }
   if(event.target.matches('#pantry2IngredientRows [name^="ing"]')){
    const row=event.target.closest('.pantry3-ingredient');if(!row)return;
-   const idx=Number(row.dataset.row),name=event.target.value,qty=Number(row.querySelector('[data-basic-qty]')?.value||0);
-   const w=document.createElement('div');w.innerHTML=pantry3IngredientRow({foodId:name,qty},idx);row.replaceWith(w.firstElementChild);
-   const edit=$('#pantry2IngredientRows [data-row="'+idx+'"] .pantry3-ing-edit');if(edit)edit.hidden=false;
+   const idx=Number(row.dataset.row),name=event.target.value,qty=Number(row.querySelector('[data-basic-qty]')?.value||0),restore=document.activeElement===event.target;
+   const w=document.createElement('div');w.innerHTML=pantry3IngredientRow({foodId:name,qty},idx);
+   const next=w.firstElementChild;
+   const edit=next.querySelector('.pantry3-ing-edit'),button=next.querySelector('[data-action="pantry3-ingredient-edit"]');
+   edit.hidden=false;button.setAttribute('aria-expanded','true');
+   row.replaceWith(next);
+   if(restore)edit.querySelector('select')?.focus({preventScroll:true});
   }
   if(event.target.id==='pantry2Recipe'){
    // The legacy change handler already swaps rows using pantry2Rows; follow after that handler.
