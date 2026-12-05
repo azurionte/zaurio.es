@@ -487,10 +487,10 @@ function animateDiarySurface(surface,to,done){
  const from=surface.position;
  if(from===to||diaryPrefersStill()){surface.position=to;surface.draw(to);done?.();return;}
  // One timeline in both directions. Keep its uneased position when reversing.
- const start=performance.now(),duration=220*Math.abs(to-from);
+ const duration=220*Math.abs(to-from);let start;
  const tick=now=>{
   if(diarySurface!==surface||!surface.grid.isConnected)return;
-  const t=diaryPrefersStill()?1:Math.min(1,Math.max(0,(now-start)/duration));
+  const t=diaryPrefersStill()?1:Math.min(1,Math.max(0,(now-(start??=now))/duration));
   const position=t===1?to:from+(to-from)*t;
   surface.position=position;
   surface.draw(position*position*(3-2*position));
