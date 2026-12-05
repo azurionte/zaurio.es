@@ -710,19 +710,19 @@ function updateDinoHistory(range=false){
  if(range)dinoSlide($('#dfh-results'),'history-range',0,7,{duration:205});
 }
 const dinoReveals=new WeakMap();
-function dinoDisclosure(panel,open,key){
+function dinoDisclosure(panel,open,key,settle){
  if(!panel)return;
  const previous=dinoReveals.get(panel);
  if(typeof panel.animate!=='function'||matchMedia('(prefers-reduced-motion: reduce)').matches||document.visibilityState==='hidden'){
   dinoReveals.delete(panel);previous?.animation?.cancel();
-  panel.classList.remove('df-motion-reveal');panel.hidden=!open;panel.inert=!open;return;
+  panel.classList.remove('df-motion-reveal');panel.hidden=!open;panel.inert=!open;settle?.();return;
  }
  panel.hidden=false;panel.inert=!open;
  panel.classList.add('df-motion-reveal');
  let animation=previous?.animation;
  if(!animation){
   const vertical=['paddingBlockStart','paddingBlockEnd','marginBlockStart','marginBlockEnd','borderBlockStartWidth','borderBlockEndWidth'];
-  const css=getComputedStyle(panel),height=panel.getBoundingClientRect().height;
+  const css=getComputedStyle(panel),height=settle?parseFloat(css.height):panel.getBoundingClientRect().height;
   const zero={height:'0px',opacity:0,...Object.fromEntries(vertical.map(key=>[key,'0px']))};
   const full={height:height+'px',opacity:css.opacity,...Object.fromEntries(vertical.map(key=>[key,css[key]]))};
   const duration=Math.min(245,Math.max(145,height*1.5));
@@ -733,7 +733,7 @@ function dinoDisclosure(panel,open,key){
  dinoReveals.set(panel,run);
  const finish=()=>{
   if(dinoReveals.get(panel)!==run)return;
-  dinoReveals.delete(panel);panel.hidden=!open;panel.classList.remove('df-motion-reveal');animation?.cancel();
+  dinoReveals.delete(panel);panel.hidden=!open;panel.classList.remove('df-motion-reveal');animation?.cancel();settle?.();
  };
  if(!animation){finish();return;}
  if(open!==(previous?.open??true))animation.reverse();
@@ -1213,6 +1213,22 @@ function closeShopDialog(dialog){
  const motion=dinoAnimate(dialog,'shop-close',[from,{opacity:0,translate:'0px 8px',scale:'.985'}],{duration:165,fill:'forwards'});
  if(motion)motion.finished.then(()=>{finish();motion.cancel();},finish);else finish();
 }
+function animateShopDisclosure(details){
+ const summary=details.querySelector(':scope > summary'),panel=summary.nextElementSibling;
+ summary.addEventListener('click',event=>{
+  if(event.defaultPrevented)return;
+  event.preventDefault();
+  const open=!(dinoReveals.get(panel)?.open??details.open);
+  if(!open&&panel.contains(document.activeElement))summary.focus({preventScroll:true});
+  // Keep the native disclosure painted during exit, then let it hide its own content.
+  if(open)details.open=true;
+  summary.setAttribute('aria-expanded',String(open));
+  dinoDisclosure(panel,open,'shop-disclosure',()=>{
+   details.open=open;panel.hidden=false;panel.inert=false;
+   summary.removeAttribute('aria-expanded');
+  });
+ });
+}
 function viewOrder(existing=null,draft=null){
  const d=document.querySelector('#compra-dialog');if(!d||d.open)return;
  const opener=document.activeElement,openerAction=opener?.dataset.shop,openerId=opener?.dataset.id;
@@ -1260,6 +1276,7 @@ function viewOrder(existing=null,draft=null){
   }
   previousLead=nextLead;totals();rememberPurchaseDraft(editor);
  });
+ animateShopDisclosure(d.querySelector('.compra-period'));
  d.showModal();animateShopDialog(d);totals();prepareProductImages(d);
 }
 function collected(el){
@@ -1355,6 +1372,7 @@ function openPurchaseCatalog(opener){
  });
  // Populate after opening so the photo observer observes the top layer.
  dialog.oncancel=e=>{e.preventDefault();closeShopDialog(dialog);};
+ animateShopDisclosure(dialog.querySelector('.compra-catalog-manual'));
  dialog.showModal();animateShopDialog(dialog);renderCatalogProducts();
 }
 function catalogFeedback(text){
