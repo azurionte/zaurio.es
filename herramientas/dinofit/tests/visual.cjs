@@ -114,6 +114,48 @@ async function main(){
   await page.waitForFunction(()=>!document.documentElement.dataset.dinoViewMotion);
   await page.evaluate(()=>{selectCalendarDay('2026-04-18')});
   const motion=key=>page.evaluate(key=>document.getAnimations().some(a=>a.id==='dino-'+key),key);
+  await page.evaluate(()=>{
+   state.weights.at(-1).alternates=[{weight:106.9,time:'08:15'}];
+   state.weights.push({id:'archived-history',date:'2026-03-20',weight:110});
+  });
+  await route('history').click();
+  await waitRoute('forward','history','Historial de mediciones');
+  const results=page.locator('#dfh-body .dfh-reading');
+  assert.equal(await results.count(),8,'history starts with all existing measurements');
+  await page.locator('#dfh-range-7').click();
+  assert.ok(await motion('history-range'));
+  assert.equal(await results.count(),7,'range does not change underlying records');
+  await page.locator('#dfh-range-all').click();
+  const searchHistory=page.locator('#dfh-search');
+  await searchHistory.fill('2026-04-18');
+  assert.equal(await results.count(),1);
+  assert.equal(await page.locator(':focus').getAttribute('id'),'dfh-search');
+  await page.evaluate(()=>{document.querySelector('#dfh-search').setSelectionRange(3,7);render()});
+  assert.deepEqual(await searchHistory.evaluate(el=>[document.activeElement===el,el.selectionStart,el.selectionEnd]),[true,3,7]);
+  const alternate=page.locator('#dfh-control-alt-2026-04-18');
+  await alternate.focus();await page.keyboard.press('Enter');
+  const extra=page.locator('#dfh-room-alt-2026-04-18');
+  assert.ok(await motion('history-expand'));
+  await extra.getByText('08:15').waitFor();
+  await page.keyboard.press('Enter');
+  assert.equal(await alternate.getAttribute('aria-expanded'),'false');
+  await page.keyboard.press('Enter');
+  assert.equal(await alternate.getAttribute('aria-expanded'),'true');
+  await page.waitForFunction(()=>!document.querySelector('#dfh-room-alt-2026-04-18').inert);
+  assert.equal(await page.locator(':focus').getAttribute('id'),'dfh-control-alt-2026-04-18');
+  const archive=page.locator('#dfh-control-archive');
+  await archive.click();
+  const archivePanel=page.locator('#dfh-room-archive');
+  await archivePanel.getByText('20 mar').waitFor();
+  await page.emulateMedia({reducedMotion:'reduce'});await archive.click();
+  assert.equal(await archivePanel.isVisible(),false,'archive closes immediately with reduced motion');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await route('settings').click();await waitRoute('forward','settings','Ajustes');
+  assert.equal(await page.getByRole('group',{name:'Datos personales'}).count(),1);
+  assert.equal(await page.getByRole('group',{name:'Seguimiento'}).count(),1);
+  assert.equal(await page.locator('.df-settings-session').getByRole('button',{name:'Cerrar sesión'}).count(),1);
+  await route('today').click();await waitRoute('back','today','Mi día');
+  await page.evaluate(()=>{selectCalendarDay('2026-04-18')});
   const datePrev=page.getByRole('button',{name:'Día anterior'});
   await datePrev.focus();await page.keyboard.press('Enter');
   assert.equal(await page.locator('#globalDate').inputValue(),'2026-04-17');
@@ -129,6 +171,13 @@ async function main(){
   assert.equal(await page.locator('#modalMount .modal-backdrop').getAttribute('inert'),'','dismissed dialog is noninteractive during exit');
   assert.equal(await page.locator(':focus').getAttribute('data-action'),'weight-new','dismissal returns focus');
   await fitModal.waitFor({state:'hidden'});
+  await page.keyboard.press('Enter');
+  await page.locator('#modalMount .modal-backdrop').click({position:{x:3,y:3}});
+  assert.equal(await page.locator(':focus').getAttribute('data-action'),'weight-new','outside-click restores focus');
+  await page.evaluate(()=>document.querySelector('[data-action="weight-new"]').click());
+  await page.waitForTimeout(280);
+  assert.equal(await page.locator('#weightForm').isVisible(),true,'an old closing callback cannot remove a reopened modal');
+  await page.keyboard.press('Escape');await fitModal.waitFor({state:'hidden'});
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.keyboard.press('Enter');
   assert.equal(await motion('modal-open'),false,'reduced motion has no modal entrance');
@@ -253,6 +302,13 @@ async function main(){
   assert.ok((await page.locator('#dashboard-panel').innerText()).includes('Tu camino hasta'));
   await page.locator('[data-action=add-activity]').click();
   assert.ok(await page.locator('#activityForm').isVisible());
+  await page.getByRole('radio',{name:'Caminar'}).focus();await page.keyboard.press('Space');
+  assert.equal(await page.getByRole('radio',{name:'Caminar'}).isChecked(),true);
+  await page.getByRole('button',{name:'30 min',exact:true}).click();
+  assert.equal(await page.locator('#activityForm [name=minutes]').inputValue(),'30');
+  assert.equal(await page.getByRole('button',{name:'30 min',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.locator('#activityForm [name=minutes]').fill('32');
+  assert.equal(await page.getByRole('button',{name:'30 min',exact:true}).getAttribute('aria-pressed'),'false');
   await page.locator('[data-action=close-modal]').first().click();
   await page.screenshot({path:path.join(dir,name+'-goal.png'),fullPage:true});
   await page.locator('[data-action=dashboard-tab][data-tab=nutrition]').click();
@@ -265,6 +321,21 @@ async function main(){
   assert.equal(await page.locator('.quick-foods-section').count(),0,'only the radial control under the summary');
   await radialOpen();await radial.getByText('No hay existencias disponibles.').waitFor();
   await radialCenter.click();
+  await page.waitForFunction(()=>document.querySelector('[data-radial-stage]').dataset.level==='closed');
+  await radialCenter.focus();
+  await page.evaluate(()=>{
+   document.querySelector('.df-radial-center').click();
+   document.querySelector('.diary-summary-title h2').click();
+  });
+  await page.waitForTimeout(200);
+  assert.equal(await radialCenter.getAttribute('aria-expanded'),'false','outside click interrupts even an opening in progress');
+  await radialOpen();await radial.getByText('No hay existencias disponibles.').waitFor();
+  await page.evaluate(()=>{
+   const c=document.querySelector('.df-radial-center');c.click();c.click();
+  });
+  await page.waitForTimeout(200);
+  assert.equal(await radialCenter.getAttribute('aria-expanded'),'true','rapid second click reverses the radial close');
+  await page.locator('.diary-summary-title h2').click();
   await page.waitForFunction(()=>document.querySelector('[data-radial-stage]').dataset.level==='closed');
   const stockBeforeQuickChecks=await page.evaluate(()=>structuredClone(state.pantry));
   await page.evaluate(()=>{
@@ -564,8 +635,11 @@ async function main(){
   await pantrySearch.click();
   assert.ok(await motion('pantry-search'),'pantry search opens with a local reveal');
   assert.equal(await page.locator(':focus').getAttribute('id'),'pantrySearch');
-  await pantrySearch.click();
+  await page.keyboard.press('Escape');
   assert.equal(await pantrySearch.getAttribute('aria-expanded'),'false');
+  assert.equal(await page.locator(':focus').getAttribute('data-action'),'pantry3-search-toggle');
+  assert.equal(await page.locator('#pantry3SearchPanel').evaluate(el=>el.inert),true);
+  await page.locator('#pantry3SearchPanel').waitFor({state:'hidden'});
   assert.equal(await page.locator('[role="tab"]').count(),3,'exactly three exclusive tabs');
   assert.equal(await page.locator('[role="tabpanel"]').count(),1,'only one pantry panel');
   assert.ok(await page.locator('.pantry3-tile').count()>5,'compact inventory tiles');
@@ -576,6 +650,16 @@ async function main(){
   await page.screenshot({path:path.join(dir,name+'-pantry-compact.png'),fullPage:true});
   await page.locator('[data-action="pantry3-open"][data-id="coffee"]').click();
   assert.ok(await page.locator('#pantry3BuyForm').isVisible());
+  for(const [action,panel,key] of [['pantry3-nutrition','#pantry3Nutrition','pantry-nutrients'],['pantry3-edit-buy','#pantry3Advanced','pantry-edit']]){
+   const control=page.locator('[data-action="'+action+'"]');
+   await control.focus();await page.keyboard.press('Enter');
+   assert.ok(await motion(key));assert.equal(await control.getAttribute('aria-expanded'),'true');
+   await page.keyboard.press('Enter');
+   assert.ok(await motion(key));assert.equal(await control.getAttribute('aria-expanded'),'false');
+   assert.equal(await page.locator(panel).evaluate(el=>el.inert),true);
+   await page.locator(panel).waitFor({state:'hidden'});
+   assert.equal(await page.locator(':focus').getAttribute('data-action'),action);
+  }
   assert.equal(await page.locator('.pantry3-choice').count(),2,'preset box sizes: 10 and 20 capsules');
   await page.locator('[data-action="pantry3-select-size"][data-size="20"]').click();
   await page.locator('#pantry3BuyForm button[type="submit"]').click();
