@@ -841,6 +841,13 @@ async function main(){
   assert.ok(pickerFit,'picker does not overflow horizontally');
   await page.screenshot({path:path.join(dir,name+'-compra-catalog.png')});
   await page.keyboard.press('Escape');
+  assert.equal(await picker.evaluate(dialog=>dialog.inert&&dialog.open),true,'catalog begins a visible but inert exit');
+  await picker.evaluate(dialog=>{
+   const form=dialog.querySelector('#compra-catalog-manual');
+   form.elements.nombre.value='No se debe añadir';
+   form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  });
+  assert.equal(await planInputs.count(),15,'submitting during the exit cannot edit the planner');
   await picker.waitFor({state:'hidden'});
   assert.equal(await planner.isVisible(),true,'Escape closes only the picker');
   await page.waitForFunction(()=>document.activeElement?.dataset.shop==='add');
