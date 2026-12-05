@@ -530,7 +530,11 @@ async function main(){
    assert.ok(!geometry.inFlow&&geometry.touches&&(side==='left'?geometry.fillsLeft:geometry.fillsRight));
    assert.deepEqual(await summaryGeometry(),closedSummary,'summary and quick-add stay in place');
   };
-  await page.getByRole('button',{name:'Detalle nutricional'}).click();
+  const openingDiary=await page.evaluate(()=>{
+   document.querySelector('.diary-chart [data-id="nutrition"]').click();
+   return {progress:diarySurface?.progress,frame:diarySurface?.frame!=null};
+  });
+  assert.deepEqual(openingDiary,{progress:0,frame:true},'opening schedules the joined reveal instead of jumping to the end');
   assert.ok(await page.locator('.diary-expand-left>#diary-details-panel').isVisible(),'nutrition opens from its left card');
   await assertConnected('left');
   assert.deepEqual(await page.locator('.diary-nutrient-grid dt').allTextContents(),await page.evaluate(()=>dfNutritionSummary(dayLogs().flatMap(e=>e.parts)).filter(r=>r.total!==null).map(r=>r.label)),'only known nutrient totals are shown');
