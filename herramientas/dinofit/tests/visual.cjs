@@ -406,14 +406,26 @@ async function main(){
   await page.evaluate(()=>{DinoPantry.recount('milk',360);DinoPantry.recount('cola',400);render()});
   await radialOpen('drink');await radialChoose('cola');
   await radial.getByRole('button',{name:'Registrar 250 ml'}).waitFor();
-  await page.evaluate(()=>{window.dfTestGlass=document.querySelector('.df-radial-glass');window.dfTestRadial=document.querySelector('.df-radial-live');window.dfTestRadialRect=window.dfTestRadial.getBoundingClientRect().height;});
+  await page.evaluate(()=>{window.dfTestGlass=document.querySelector('.df-radial-glass');window.dfTestLiquid=window.dfTestGlass.querySelector('[data-dino-liquid-depth]');window.dfTestRadial=document.querySelector('.df-radial-live');window.dfTestRadialRect=window.dfTestRadial.getBoundingClientRect().height;});
   await radial.getByRole('button',{name:'Añadir 50 ml'}).click();
   await radial.getByRole('button',{name:'Registrar 300 ml'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.dfTestLiquid.style.transform),'translateY(0px)','drawing stops at its 250 ml reference while the measured volume keeps increasing');
   assert.ok(await page.evaluate(()=>window.dfTestGlass===document.querySelector('.df-radial-glass')),'amount changes keep the glass mounted');
   assert.equal(await page.locator(':focus').getAttribute('data-radial-click'),'plus','amount changes retain focus');
   await page.evaluate(()=>render());
   assert.ok(await page.evaluate(()=>window.dfTestGlass===document.querySelector('.df-radial-glass')),'unrelated renders keep the glass mounted');
   await radial.getByRole('button',{name:'Restar 50 ml'}).click();
+  await radial.getByRole('button',{name:'Restar 50 ml'}).click();
+  assert.equal(await page.evaluate(()=>window.dfTestLiquid.style.transform),'translateY(5.6px)','liquid recedes within the glass');
+  await page.waitForFunction(()=>new DOMMatrix(getComputedStyle(window.dfTestLiquid).transform).m42>5.5);
+  await page.evaluate(()=>{
+   const plus=document.querySelector('[data-radial-click="plus"]'),minus=document.querySelector('[data-radial-click="less"]');
+   plus.click();getComputedStyle(window.dfTestLiquid).transform;
+   minus.click();getComputedStyle(window.dfTestLiquid).transform;
+   plus.click();
+  });
+  assert.equal(await page.evaluate(()=>window.dfTestLiquid===document.querySelector('.df-radial-glass [data-dino-liquid-depth]')),true,'rapid reversals never recreate the liquid');
+  await page.waitForFunction(()=>new DOMMatrix(getComputedStyle(window.dfTestLiquid).transform).m42<.1);
   const beforePour=await page.evaluate(()=>state.logs.length);
   await page.evaluate(()=>{persistNow=()=>new Promise(resolve=>{window.dfTestSaved=resolve;});});
   await radial.getByRole('button',{name:'Registrar 250 ml'}).click();
