@@ -138,6 +138,20 @@ function pantry3Cards(){
  return items.length?'<div class="pantry3-tiles">'+items.map(pantry3Card).join('')+'</div>':
   '<div class="pantry3-empty">No hay productos con ese nombre. <button type="button" class="pantry3-close" data-action="pantry-product-new">+ Nuevo producto</button></div>';
 }
+const PANTRY3_TAB_ORDER=['consumables','raw','tuppers'];
+function pantry3SelectTab(id){
+ const next=PANTRY3_TAB_ORDER.indexOf(id),previous=PANTRY3_TAB_ORDER.indexOf(pantry3Tab);
+ if(next<0||next===previous)return;
+ pantry3Tab=id;pantryQuery='';pantry3Searching=false;render();
+ $('#pantry3-tab-'+id)?.focus?.({preventScroll:true});
+ dinoSlide($('#pantry3Panel'),'pantry-tab',next>previous?13:-13,0,{duration:235});
+}
+function pantry3MoveTab(key,id){
+ const index=PANTRY3_TAB_ORDER.indexOf(id),last=PANTRY3_TAB_ORDER.length-1;
+ const next=key==='ArrowRight'?(index+1)%(last+1):key==='ArrowLeft'?(index+last)%(last+1):key==='Home'?0:key==='End'?last:-1;
+ if(next<0||index<0)return false;
+ pantry3SelectTab(PANTRY3_TAB_ORDER[next]);return true;
+}
 function pantry3Current(){
  const p=pantry2Data(),foods=(state.foods||[]).filter(f=>f?.id&&f.id!=='burger-unknown');
  const stockCount=type=>type==='tuppers'?pantry2AvailableTuppers().length:foods.filter(f=>{
@@ -149,12 +163,12 @@ function pantry3Current(){
  const purchases=p.purchases.filter(x=>x.active!==false&&pantry3Tab!=='tuppers'&&(pantry3Tab==='raw'?pantry2Raw(food(x.foodId)):!pantry2Raw(food(x.foodId))));
  return '<div class="pantry3-page"><header class="pantry3-intro"><h1>Despensa</h1></header>'+
   '<nav class="pantry3-tabs" role="tablist" aria-label="Apartados de Despensa">'+tabs.map(([id,name,emoji])=>
-  '<button type="button" role="tab" aria-selected="'+(id===pantry3Tab)+'" class="pantry3-tab '+(id===pantry3Tab?'selected':'')+'" data-action="pantry3-tab" data-id="'+id+'">'+
+  '<button type="button" role="tab" id="pantry3-tab-'+id+'" aria-controls="pantry3Panel" tabindex="'+(id===pantry3Tab?0:-1)+'" aria-selected="'+(id===pantry3Tab)+'" class="pantry3-tab '+(id===pantry3Tab?'selected':'')+'" data-action="pantry3-tab" data-id="'+id+'">'+
   '<span aria-hidden="true">'+emoji+'</span><strong>'+name+'</strong><small>'+stockCount(id)+'</small></button>').join('')+'</nav>'+ 
-  '<section class="pantry3-section" role="tabpanel" aria-label="'+pantry3Escape(tabs.find(x=>x[0]===pantry3Tab)[1])+'">'+
+  '<section class="pantry3-section" id="pantry3Panel" role="tabpanel" aria-labelledby="pantry3-tab-'+pantry3Tab+'">'+
   '<div class="pantry3-compact-head"><span>'+(pantry3Tab==='tuppers'?'Preparados y disponibles':'Toca un producto para registrar una compra')+'</span>'+ 
   (pantry3Tab==='tuppers'?'<button type="button" data-action="pantry2-cook" class="pantry3-prepare">+ Preparar</button>':
-   '<button type="button" data-action="pantry3-search-toggle" aria-label="Buscar producto" class="pantry3-search-toggle">⌕</button>')+'</div>'+ 
+   '<button type="button" data-action="pantry3-search-toggle" aria-label="Buscar producto" aria-expanded="'+pantry3Searching+'" class="pantry3-search-toggle">⌕</button>')+'</div>'+ 
   (pantry3Searching&&pantry3Tab!=='tuppers'?'<label class="pantry3-search">Buscar producto<input type="search" id="pantrySearch" placeholder="Café, ajo, yogur..." value="'+pantry3Escape(pantryQuery)+'"></label>':'')+
   '<div id="pantryCatalog">'+pantry3Cards()+'</div></section>'+ 
   (purchases.length?'<details class="pantry2-history pantry3-history"><summary>Compras anteriores y deshacer</summary>'+purchases.slice(-8).reverse().map(x=>
@@ -304,14 +318,19 @@ function pantry3Form(form){
 function pantry3Action(button){
  const action=button.dataset.action,id=button.dataset.id;
  switch(action){
-  case 'pantry3-tab':if(['consumables','raw','tuppers'].includes(id)){pantry3Tab=id;pantryQuery='';pantry3Searching=false;render()}return true;
+  case 'pantry3-tab':pantry3SelectTab(id);return true;
   case 'pantry3-open':pantry3OpenBuy(id);return true;
   case 'pantry3-open-tuppers':pantry3OpenTupperGroup(id);return true;
-  case 'pantry3-search-toggle':pantry3Searching=!pantry3Searching;pantryQuery='';render();if(pantry3Searching)$('#pantrySearch')?.focus();return true;
+  case 'pantry3-search-toggle':
+   pantry3Searching=!pantry3Searching;pantryQuery='';render();
+   if(pantry3Searching){$('#pantrySearch')?.focus?.({preventScroll:true});dinoSlide($('.pantry3-search'),'pantry-search',0,-7,{duration:170});}
+   else $('.pantry3-search-toggle')?.focus?.({preventScroll:true});
+   return true;
   case 'pantry3-nutrition':{
    const pane=$('#pantry3Nutrition'),form=$('#pantry3BuyForm');
    if(pane&&form){if(pane.hidden)pane.innerHTML=dfNutritionProductMarkup(food(form.dataset.id));pane.hidden=!pane.hidden;
-    button.setAttribute('aria-expanded',String(!pane.hidden));}
+    button.setAttribute('aria-expanded',String(!pane.hidden));
+    if(!pane.hidden)dinoSlide(pane,'pantry-nutrients',0,-6,{duration:175});}
    return true;
   }
   case 'pantry3-edit-buy':{

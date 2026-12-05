@@ -1,4 +1,33 @@
 
+const dinoSurfaceAnimations=new WeakMap(),dinoSurfaceClips=new WeakMap();
+function dinoAnimate(element,key,frames,options={}){
+ if(!element||typeof element.animate!=='function'||typeof matchMedia!=='function'||
+    matchMedia('(prefers-reduced-motion: reduce)').matches||document.visibilityState==='hidden')return null;
+ const previous=dinoSurfaceAnimations.get(element);
+ previous?.cancel();
+ const animation=element.animate(frames,{duration:220,easing:'cubic-bezier(.18,.76,.22,1)',...options});
+ animation.id='dino-'+key;
+ dinoSurfaceAnimations.set(element,animation);
+ const release=()=>{if(dinoSurfaceAnimations.get(element)===animation)dinoSurfaceAnimations.delete(element);};
+ animation.finished.then(release,release);
+ return animation;
+}
+function dinoSlide(element,key,dx=0,dy=0,options={}){
+ const animation=dinoAnimate(element,key,
+  [{opacity:.64,translate:dx+'px '+dy+'px'},{opacity:1,translate:'0px 0px'}],options);
+ if(animation&&dx&&['dashboard-panel','pantry3Panel'].includes(element.id)){
+  // Clip only the travelling surface, including if the viewport rotates mid-gesture.
+  const wrapper=element.parentElement;
+  dinoSurfaceClips.set(wrapper,animation);
+  wrapper.classList.add('dino-motion-clip');
+  const release=()=>{
+   if(dinoSurfaceClips.get(wrapper)!==animation)return;
+   dinoSurfaceClips.delete(wrapper);wrapper.classList.remove('dino-motion-clip');
+  };
+  animation.finished.then(release,release);
+ }
+ return animation;
+}
 function renderCalendar(){
  const el=$('#calendarBar');if(!el)return;
  const today=isoToday(),isNow=selectedDate===today;
@@ -147,8 +176,8 @@ function weightGraph(){
  const evidence=e||{};
  return '<section class="section">'+
   '<div class="section-head"><div><h2>Evolución del peso y previsión</h2><p>Las fechas se recalculan al incorporar tus mediciones. No usamos una tasa de pérdida inventada.</p></div>'+
-  '<div class="tools"><button type="button" class="pillbutton '+(zoom?'active':'')+'" data-action="chart-zoom" data-mode="short">Últimos 30 días</button>'+
-  '<button type="button" class="pillbutton '+(!zoom?'active':'')+'" data-action="chart-zoom" data-mode="full">Hasta la meta</button></div></div>'+
+  '<div class="tools"><button type="button" class="pillbutton '+(zoom?'active':'')+'" data-action="chart-zoom" data-mode="short" aria-pressed="'+zoom+'">Últimos 30 días</button>'+
+  '<button type="button" class="pillbutton '+(!zoom?'active':'')+'" data-action="chart-zoom" data-mode="full" aria-pressed="'+!zoom+'">Hasta la meta</button></div></div>'+
   '<div class="forecast-switch" aria-label="Modelos de proyección">'+
   [{id:'observed',label:'Ritmo medido'},{id:'active',label:'Seguimiento activo'},{id:'both',label:'Comparar modelos'}].map(m=>
    '<button type="button" class="pillbutton '+(forecastMode===m.id?'active':'')+'" data-action="forecast-mode" data-mode="'+m.id+'" aria-pressed="'+(forecastMode===m.id)+'">'+htmlSafe(m.label)+'</button>').join('')+'</div>'+
@@ -1109,13 +1138,18 @@ function renderCatalogProducts(search=''){
 
 function chooseCatalogCategory(index,focus=false){
  if(!catalogSession||!Number.isInteger(index)||index<0||index>=catalogSession.categories.length)return;
- const {dialog}=catalogSession;catalogSession.categoryIndex=index;
+ const {dialog}=catalogSession,previous=catalogSession.categoryIndex;catalogSession.categoryIndex=index;
  for(const tab of dialog.querySelectorAll('[data-shop="catalog-category"]')){
   const active=Number(tab.dataset.index)===index;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;
   if(active&&focus)tab.focus({preventScroll:true});
  }
  dialog.querySelector('#compra-catalog-grid').setAttribute('aria-labelledby','compra-catalog-tab-'+index);
  renderCatalogProducts(dialog.querySelector('#compra-catalog-search')?.value||'');
+ if(index!==previous){
+  const cards=[...dialog.querySelectorAll('.compra-catalog-card')].slice(0,5);
+  for(const [i,card] of cards.entries())dinoSlide(card,'catalog-card',index>previous?10:-10,4,{duration:215,delay:i*19,fill:'backwards'});
+  if(!cards.length)dinoSlide(dialog.querySelector('.compra-catalog-empty'),'catalog-card',0,4);
+ }
 }
 function openPurchaseCatalog(opener){
  const dialog=document.querySelector('#compra-catalog-dialog'),planner=document.querySelector('#compra-dialog[open]');

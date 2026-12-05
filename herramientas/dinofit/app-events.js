@@ -1,20 +1,47 @@
 
 const DRINK_STEP_ML=50, DRINK_DEFAULT_ML=250;
-let drinkPour=null, dinoConfirmPending=null;
+let drinkPour=null, dinoConfirmPending=null, dinoModalOpener=null;
+function dinoModalFrames(modal,opener){
+ const a=opener?.isConnected?opener.getBoundingClientRect?.():null,b=modal?.getBoundingClientRect?.();
+ const clampOffset=delta=>Math.max(-24,Math.min(24,delta*.12));
+ const dx=a&&b?clampOffset(a.x+a.width/2-b.x-b.width/2):0;
+ const dy=a&&b?clampOffset(a.y+a.height/2-b.y-b.height/2):12;
+ return [{opacity:0,translate:dx+'px '+dy+'px',scale:.975},{opacity:1,translate:'0px 0px',scale:1}];
+}
 function closeModal(){
  const mount=$('#modalMount');if(!mount)return;
- const restore=drinkPour?.trigger;
- drinkPour=null;dinoConfirmPending=null;mount.hidden=true;mount.innerHTML='';openModalType='';formEntryId=null;
- if(restore?.isConnected)restore.focus();
+ const backdrop=mount.querySelector('.modal-backdrop');
+ if(backdrop?.inert)return;
+ const restore=drinkPour?.trigger||dinoModalOpener;
+ const finish=()=>{
+  if(backdrop&&mount.firstElementChild!==backdrop)return;
+  mount.hidden=true;mount.innerHTML='';
+ };
+ drinkPour=null;dinoConfirmPending=null;dinoModalOpener=null;openModalType='';formEntryId=null;
+ if(backdrop){backdrop.inert=true;backdrop.setAttribute('aria-hidden','true');}
+ if(restore?.isConnected)restore.focus({preventScroll:true});
+ const modal=backdrop?.querySelector('.modal');
+ const shown=modal&&typeof getComputedStyle==='function'?getComputedStyle(modal):null;
+ const veil=shown?getComputedStyle(backdrop).opacity:1;
+ const [target]=dinoModalFrames(modal,restore);
+ const entry=shown?{opacity:shown.opacity,translate:shown.translate,scale:shown.scale}:{opacity:1,translate:'0px 0px',scale:1};
+ const exit=dinoAnimate(modal,'modal-close',[entry,target],{duration:160,fill:'both'});
+ if(!exit){finish();return;}
+ dinoAnimate(backdrop,'modal-backdrop-close',[{opacity:veil},{opacity:0}],{duration:155,fill:'both'});
+ exit.finished.then(finish,finish);
 }
 function renderModal(title,body,footer=''){
- const mount=$('#modalMount');
+ const mount=$('#modalMount'),focused=document.activeElement;
+ if(focused&&focused!==document.body&&!mount.contains?.(focused))dinoModalOpener=focused;
  mount.innerHTML='<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="'+htmlSafe(title)+'">'+
  '<div class="modal-heading"><h2>'+htmlSafe(title)+'</h2><button type="button" class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button></div>'+
  '<div class="modal-content">'+body+'</div>'+
  (footer?'<div class="modal-bottom">'+footer+'</div>':'')+'</div></div>';
  mount.hidden=false;
  mount.querySelector('input:not([type=hidden]),textarea,select,button')?.focus();
+ const backdrop=mount.querySelector('.modal-backdrop'),modal=backdrop?.querySelector('.modal');
+ dinoAnimate(backdrop,'modal-backdrop-open',[{opacity:0},{opacity:1}],{duration:195});
+ dinoAnimate(modal,'modal-open',dinoModalFrames(modal,dinoModalOpener),{duration:265});
 }
 function confirmInDinoFit({title,message,accept='Eliminar',run}){
  dinoConfirmPending=run;
@@ -384,11 +411,30 @@ function navigateDinoView(next){
 }
 const DASHBOARD_TAB_ORDER=['weight','composition','goal','nutrition'];
 function selectDashboardTab(id){
- if(!DASHBOARD_TAB_ORDER.includes(id))return;
+ const next=DASHBOARD_TAB_ORDER.indexOf(id),previous=DASHBOARD_TAB_ORDER.indexOf(dashboardArea);
+ if(next<0||next===previous)return;
  dashboardArea=id;
  render();
- const tab=$('#dashboard-tab-'+id);
- tab?.focus?.();
+ $('#dashboard-tab-'+id)?.focus?.({preventScroll:true});
+ dinoSlide($('#dashboard-panel'),'day-tab',next>previous?15:-15,0,{duration:245});
+}
+function selectDinoDate(date,trigger){
+ const previous=selectedDate,fromKey=trigger===document.activeElement;
+ if(!selectCalendarDay(date)||date===previous)return;
+ const direction=date>previous?1:-1;
+ if(fromKey){
+  const action=trigger.dataset.action;
+  if(action)($('#calendarBar [data-action="'+action+'"]')||$('#calendarBar [data-action="date-next"]'))?.focus({preventScroll:true});
+  else $('#globalDate')?.focus({preventScroll:true});
+ }
+ dinoSlide($('#calendarBar .date-info strong'),'date-label',0,direction*8,{duration:190});
+ dinoSlide($('#dashboard-panel'),'date-panel',direction*6,0,{duration:190});
+}
+function changeDinoChart(button,apply){
+ const focus=button===document.activeElement;
+ apply();render();
+ if(focus)$('#content [data-action="'+button.dataset.action+'"][data-mode="'+button.dataset.mode+'"]')?.focus({preventScroll:true});
+ dinoAnimate($('#content .chart-svg'),'chart-mode',[{opacity:.55},{opacity:1}],{duration:235});
 }
 async function actionHandler(event){
  const button=event.target.closest('[data-action]');
@@ -401,19 +447,19 @@ async function actionHandler(event){
   if(pantryAction(button))return;
   switch(action){
    case 'view':navigateDinoView(button.dataset.view);break;
-   case 'date-prev':selectCalendarDay(addDays(selectedDate,-1));break;
-   case 'date-next':selectCalendarDay(addDays(selectedDate,1));break;
-   case 'date-today':selectCalendarDay(isoToday());break;
+   case 'date-prev':selectDinoDate(addDays(selectedDate,-1),button);break;
+   case 'date-next':selectDinoDate(addDays(selectedDate,1),button);break;
+   case 'date-today':selectDinoDate(isoToday(),button);break;
    case 'dashboard-tab':
      selectDashboardTab(button.dataset.tab);
      break;
     case 'forecast-mode':
-     if(['observed','active','both'].includes(button.dataset.mode)){forecastMode=button.dataset.mode;render();}
+     if(['observed','active','both'].includes(button.dataset.mode)&&button.dataset.mode!==forecastMode)changeDinoChart(button,()=>{forecastMode=button.dataset.mode});
      break;
     case 'composition-all':compositionFocus='all';render();break;
     case 'composition-metric':
      compositionFocus=compositionFocus===button.dataset.id?'all':button.dataset.id;render();break;
-    case 'chart-zoom':chartZoom=button.dataset.mode==='short'?'short':'full';render();break;
+    case 'chart-zoom':if(['short','full'].includes(button.dataset.mode)&&button.dataset.mode!==chartZoom)changeDinoChart(button,()=>{chartZoom=button.dataset.mode});break;
    case 'set-vr':vrMinutes=Number(button.dataset.minutes);render();break;
    case 'metric':selectedMetric=button.dataset.id;render();break;
    case 'weight-new':openWeightModal(selectedDate);break;
@@ -487,7 +533,7 @@ function changeHandler(event){
  }
  if(event.target.id==='globalDate'){
   const date=event.target.value;
-  if(dateValid(date))selectCalendarDay(date);return;
+  if(dateValid(date))selectDinoDate(date,event.target);return;
  }
  if(event.target.id==='dayComplete'){
   const dates=new Set(state.completeDays||[]);
@@ -496,7 +542,7 @@ function changeHandler(event){
  }
 }
 function keyHandler(event){
- if(event.key==='Escape'&&!$('#modalMount').hidden){closeModal();return;}
+ if(event.key==='Escape'&&!$('#modalMount').hidden&&!$('#modalMount').querySelector('.modal-backdrop[inert]')){closeModal();return;}
  if(event.key==='Escape'&&diaryDetails&&$('#diary-details-panel:not([hidden])')){
   event.preventDefault();setDiaryDetails(null);return;
  }
@@ -509,6 +555,8 @@ function keyHandler(event){
  if((event.key==='Enter'||event.key===' ')&&event.target.matches?.('[data-action="diary-macro-focus"]')){
   event.preventDefault();selectDiaryMacro(event.target);return;
  }
+ const pantryTab=event.target.closest?.('[data-action="pantry3-tab"]');
+ if(pantryTab&&pantry3MoveTab(event.key,pantryTab.dataset.id)){event.preventDefault();return;}
  const tab=event.target.closest?.('[data-action="dashboard-tab"]');
  if(!tab)return;
  const index=DASHBOARD_TAB_ORDER.indexOf(tab.dataset.tab),last=DASHBOARD_TAB_ORDER.length-1;

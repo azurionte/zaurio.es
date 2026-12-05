@@ -144,6 +144,7 @@ legend{font-weight:650;color:var(--muted);font-size:12px;margin-bottom:7px}
 .input-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .metric-input-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .modal-backdrop{position:fixed;z-index:90;inset:0;display:grid;place-items:center;background:#050916cd;padding:15px}
+.modal-backdrop[inert]{pointer-events:none}
 .modal{width:min(710px,100%);max-height:min(92vh,930px);overflow:auto;background:#182337;border:1px solid #53607b;border-radius:22px;box-shadow:0 30px 120px #0009}
 .modal-heading{position:sticky;top:0;background:#182337;padding:17px 21px 13px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);z-index:2}
 .modal-content{padding:18px 21px;display:grid;gap:15px}
@@ -174,6 +175,7 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .dashboard-value{font-size:var(--dash-number,clamp(19px,2vw,27px));line-height:1.15;font-weight:760;letter-spacing:-.35px}
 .dashboard-tab .micro{display:var(--dash-hint,block);line-height:1.35}
 .dashboard-panel{min-width:0}
+.dino-motion-clip{overflow-x:clip}
 .quick-weights{margin:2px 2px 13px}
 .forecast-switch{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .monitor-panel{margin-top:16px;padding:15px;background:#101e2e;border:1px solid #355069;border-radius:15px}
@@ -906,6 +908,12 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .dino-sidebar-toggle{width:37px;padding:0}
 .dino-sidebar-toggle svg,.dino-sync svg{width:17px;height:17px;flex:none}
 .dino-sync{justify-self:end;padding:4px 8px;min-width:105px;font-size:11px}
+.dino-sync-detail{grid-column:1/-1;grid-row:2;justify-self:end;min-height:1em;margin-block-start:-3px;color:var(--muted);font-size:10px;line-height:1.15;font-variant-numeric:tabular-nums}
+.dino-sync[data-sync-state=error]+.dino-sync-detail{color:#ffa0a1}
+@media(prefers-reduced-motion:no-preference){
+ .pantry3-tab,.forecast-switch .pillbutton{transition:background-color .19s,border-color .19s,color .19s}
+ .pantry3-tab:active,.forecast-switch .pillbutton:active{scale:.98}
+}
 .dino-sync[data-sync-state=busy] .dino-sync-icon{animation:dino-sync-spin .85s linear infinite}
 .dino-sync[data-sync-state=success]{color:#a6f2c5;border-color:#4f9e7d;background:#193b36}
 .dino-sync[data-sync-state=error] .dino-sync-icon{color:#ffa0a1}
