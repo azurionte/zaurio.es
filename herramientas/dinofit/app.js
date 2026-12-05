@@ -92,19 +92,20 @@ let importInProgress=false,notice='',lastImportSummary='';
 function toast(msg){
  const el=$('#toast');if(!el)return;
  const next=String(msg),wasHidden=el.hidden,isNew=el.textContent!==next;
- const before=wasHidden?{opacity:0,translate:'0px 9px'}:dinoToastFrame(el);
+ const animate=typeof el.animate==='function'&&typeof dinoAnimate==='function';
+ const before=animate?(wasHidden?{opacity:0,translate:'0px 9px'}:dinoToastFrame(el)):null;
  clearTimeout(toast.timer);
  const token={};toast.token=token;
  if(isNew)el.textContent=next;
  el.hidden=false;
- if(wasHidden||isNew||toast.exiting){
+ if(animate&&(wasHidden||isNew||toast.exiting)){
   dinoAnimate(el,'toast-enter',[before,{opacity:1,translate:'0px 0px'}],{duration:210});
  }
  toast.exiting=false;
  toast.timer=setTimeout(()=>{
   toast.exiting=true;
   const finish=()=>{if(toast.token===token){el.hidden=true;toast.exiting=false;}};
-  const animation=dinoAnimate(el,'toast-leave',[dinoToastFrame(el),{opacity:0,translate:'0px 6px'}],{duration:155,fill:'forwards'});
+  const animation=animate?dinoAnimate(el,'toast-leave',[dinoToastFrame(el),{opacity:0,translate:'0px 6px'}],{duration:155,fill:'forwards'}):null;
   if(animation)animation.finished.then(finish,finish);else finish();
  },4600);
 }
