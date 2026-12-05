@@ -1929,7 +1929,11 @@ document.addEventListener('click',event=>{
  if(!card||card.hasAttribute('inert')||button.getAttribute('aria-disabled')==='true')return;
  const key=button.dataset.radialClick, result=card.querySelector('[data-radial-result]'), center=card.querySelector('.df-radial-center');
  const stage=card.querySelector('[data-radial-stage]'), opts=card.querySelector('[data-radial-options]');
- if(stage.dataset.transition==='running')return;
+ if(stage.dataset.transition==='running'){
+  // A second centre tap can reverse a close; keep choices and saves locked.
+  if(button===center&&dinoRadialMoves.get(stage)?.key==='closed')dinoRadialMove(card,key,'in',center);
+  return;
+ }
  try{
   if(key==='more'){
    stage.dataset.page=String((Number(stage.dataset.page)||0)+1);
