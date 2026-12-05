@@ -425,8 +425,8 @@ pantryAction=function(button){return pantry3Action(button)||pantry3PreviousActio
 currentPantry=pantry3Current;pantryCards=pantry3Cards;
 pantry2OpenCook=pantry3OpenCook;
 const pantry3PreviousRender=render;
-render=function(){
- pantry3PreviousRender();const pantry=activeView==='pantry';
+render=function(...args){
+ pantry3PreviousRender(...args);const pantry=activeView==='pantry';
  const cal=$('#calendarBar');if(cal)cal.hidden=pantry;
  const heading=document.querySelector('.topbar>.eyebrow');if(heading)heading.hidden=pantry;
 };
