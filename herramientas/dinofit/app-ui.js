@@ -30,18 +30,18 @@ function dinoSlide(element,key,dx=0,dy=0,options={}){
 }
 function renderCalendar(){
  const el=$('#calendarBar');if(!el)return;
+ const dateText=readableDate(selectedDate),hideToday=selectedDate===isoToday();
  // Keep the native date field and buttons alive during renders and account syncs.
  if(!el.querySelector('#globalDate'))el.innerHTML=
   '<button class="arrow" data-action="date-prev" type="button" aria-label="Día anterior">‹</button>'+
-  '<label class="date-info"><strong aria-hidden="true"></strong>'+
-  '<input type="date" id="globalDate" aria-label="Elegir día"></label>'+
+  '<label class="date-info"><strong aria-hidden="true">'+htmlSafe(dateText)+'</strong>'+
+  '<input type="date" id="globalDate" aria-label="Elegir día" value="'+htmlSafe(selectedDate)+'"></label>'+
   '<button class="arrow" data-action="date-next" type="button" aria-label="Día siguiente">›</button>'+
-  '<button class="today" data-action="date-today" type="button">Hoy</button>';
- const input=el.querySelector('#globalDate'),label=el.querySelector('.date-info strong');
- const dateText=readableDate(selectedDate);
+  '<button class="today" data-action="date-today" type="button"'+(hideToday?' hidden':'')+'>Hoy</button>';
+ const input=el.querySelector('#globalDate'),label=el.querySelector('.date-info strong'),today=el.querySelector('.today');
+ if(!input||!label||!today)return;
  if(label.textContent!==dateText)label.textContent=dateText;
  if(input.value!==selectedDate)input.value=selectedDate;
- const today=el.querySelector('.today'),hideToday=selectedDate===isoToday();
  if(hideToday&&document.activeElement===today)el.querySelector('[data-action="date-next"]').focus({preventScroll:true});
  today.hidden=hideToday;
 }
