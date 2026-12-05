@@ -207,6 +207,10 @@ function setDinoDrinkLevel(glass,amount){
  const liquid=glass?.querySelector?.('[data-dino-liquid-depth]');
  if(!liquid)return;
  const target=dinoDrinkLevelTransform(amount,Number(liquid.dataset.dinoLiquidDepth));
+ if(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches){
+  // WebKit can retain an in-flight transition briefly after the preference changes.
+  liquid.getAnimations?.().forEach(animation=>animation.cancel());
+ }
  if(liquid.style.transform!==target)liquid.style.transform=target;
 }
 function openDrinkGlass(f,trigger,{recipe=null,date=selectedDate}={}){
