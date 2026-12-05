@@ -189,13 +189,24 @@ function pantry3OpenTupperGroup(id){
   (first.status==='planned'?'<button type="button" class="pantry3-prepare" data-action="pantry2-prepare-group" data-id="'+pantry3Escape(first.id)+'">Confirmar preparación</button>':'')+ 
   '<button type="button" class="pantry3-close" data-action="close-modal">Cerrar</button></div>');
 }
+function pantry3AmountMotion(element,key){
+ if(!element||typeof dinoAnimate!=='function')return;
+ dinoAnimate(element,key,[{opacity:.72,translate:'0px 2px'},{opacity:1,translate:'0px 0px'}],{duration:185});
+}
+function pantry3ToggleCookPanel(button,panel,key){
+ if(!panel)return;
+ const open=button.getAttribute('aria-expanded')!=='true';
+ button.setAttribute('aria-expanded',String(open));
+ if(!open&&panel.contains(document.activeElement))button.focus({preventScroll:true});
+ dinoDisclosure(panel,open,key);
+}
 function pantry3OpenBuy(id){
  const f=food(id);if(!f)throw Error('Producto no encontrado.');
  const fmt=pantry3Format(id),stock=pantry2Stock(id),latest=pantry3LastPack(id);
  const sizes=fmt.sizes.length?fmt.sizes:(latest?[latest.size]:[]);
  const first=sizes[0]||'';
  const choices=sizes.length?'<div class="pantry3-choicegrid" role="group" aria-label="Tamaño del envase">'+sizes.slice(0,2).map((n,i)=>
-  '<button type="button" class="pantry3-choice '+(!i?'selected':'')+'" data-action="pantry3-select-size" data-size="'+n+'">'+ 
+  '<button type="button" class="pantry3-choice '+(!i?'selected':'')+'" data-action="pantry3-select-size" aria-pressed="'+(i===0)+'" data-size="'+n+'">'+ 
   '<strong>'+pantry3Escape(fmt.labels[i]||`${locale(n)} ${fmt.unit}`)+'</strong><small>1 '+pantry3Escape(fmt.name)+'</small></button>').join('')+'</div>':
   '<label class="pantry3-size-inline">Peso o contenido de 1 '+pantry3Escape(fmt.name)+' ('+pantry3Escape(fmt.unit)+')<input name="size" type="number" step="any" min="0.01" inputmode="decimal" placeholder="Peso que figura en el envase"></label>';
  const sizeField=sizes.length?'<input type="hidden" name="size" value="'+first+'">':'';
@@ -226,12 +237,12 @@ function pantry3Rows(ingredients=[]){
 function pantry3IngredientRow(x,i){
  const f=food(x.foodId),pack=pantry3LastPack(x.foodId),n=x.qty??'',unit=f?.unit||'g';
  const portions=pack?'<div class="pantry3-portions"><span>Del último '+pantry3Escape(pack.name)+' comprado:</span>'+ 
-  [[0.25,'¼'],[0.5,'½'],[1,'Entero']].map(([frac,label])=>'<button type="button" data-action="pantry3-portion" data-index="'+i+'" data-fraction="'+frac+'">'+label+'</button>').join('')+'</div>':'';
+  [[0.25,'¼'],[0.5,'½'],[1,'Entero']].map(([frac,label])=>'<button type="button" data-action="pantry3-portion" data-index="'+i+'" data-fraction="'+frac+'" aria-pressed="false">'+label+'</button>').join('')+'</div>':'';
  return '<div class="pantry3-ingredient" data-row="'+i+'">'+ 
   '<div class="pantry3-ingredient-head"><span aria-hidden="true">'+pantry3Icon(f?.id)+'</span><div><strong class="pantry3-ing-name">'+pantry3Escape(f?.name||'Ingrediente')+'</strong>'+ 
   '<small class="pantry3-ing-total">'+pantry3Escape(n?pantryQty(n,unit)+' por tupper':'Indicar cantidad')+'</small></div>'+ 
-  '<button type="button" class="pantry3-ing-pencil" data-action="pantry3-ingredient-edit" data-index="'+i+'" aria-label="Editar ingrediente">✎</button></div>'+ 
-  portions+'<div class="pantry3-ing-edit" hidden><label>Ingrediente<select name="ing'+i+'" aria-label="Ingrediente '+(i+1)+'"><option value="">Selecciona uno</option>'+pantry2ProductOptions(x.foodId)+'</select></label>'+ 
+  '<button type="button" class="pantry3-ing-pencil" data-action="pantry3-ingredient-edit" data-index="'+i+'" aria-label="Editar ingrediente" aria-expanded="false" aria-controls="pantry3-ingredient-edit-'+i+'">✎</button></div>'+ 
+  portions+'<div class="pantry3-ing-edit" id="pantry3-ingredient-edit-'+i+'" hidden><label>Ingrediente<select name="ing'+i+'" aria-label="Ingrediente '+(i+1)+'"><option value="">Selecciona uno</option>'+pantry2ProductOptions(x.foodId)+'</select></label>'+ 
   '<label>Por tupper ('+pantry3Escape(unit)+')<input type="number" name="qty'+i+'" step="any" min="0" inputmode="decimal" value="'+pantry3Escape(n)+'"></label>'+ 
   '<label>Filetes / piezas (opcional)<input type="number" name="pcs'+i+'" step="1" min="0" value="'+pantry3Escape(x.pieces??'')+'"></label></div>'+ 
   // Hidden inputs must be submitted even when the advanced controls are collapsed.
@@ -242,7 +253,7 @@ function pantry3IngredientRow(x,i){
 // Use a single set of named fields per ingredient on submit; the visible edit fields take precedence.
 function pantry3CanonicalizeCook(form){
  for(const row of form.querySelectorAll('.pantry3-ingredient')){
-  const edits=row.querySelector('.pantry3-ing-edit');const editing=!edits.hidden;
+  const edits=row.querySelector('.pantry3-ing-edit');const editing=!edits.hidden&&!edits.inert;
   for(const key of ['ing','qty','pcs']){
    const base=row.querySelector('[data-basic-'+key+']'),visible=edits.querySelector('[name="'+key+row.dataset.row+'"]');
    if(editing&&visible){base.value=visible.value;visible.disabled=true;}else if(visible){visible.disabled=true;}
@@ -254,7 +265,7 @@ function pantry3OpenCook(id=null){
  const recipe=t?.recipeId||'mixed-chicken',r=RECIPES.find(x=>x.id===recipe);
  const ingredients=t?.ingredients||r?.parts.map(([foodId,qty])=>({foodId,qty}))||[];
  const countButtons=t?'':'<div class="pantry3-cook-count" role="group" aria-label="Número de tuppers">'+[1,2,6,8,14].map(n=>
-  '<button type="button" class="'+(n===1?'selected':'')+'" data-action="pantry3-cook-number" data-value="'+n+'">'+n+'</button>').join('')+'</div>';
+  '<button type="button" class="'+(n===1?'selected':'')+'" data-action="pantry3-cook-number" aria-pressed="'+(n===1)+'" data-value="'+n+'">'+n+'</button>').join('')+'</div>';
  renderModal(t?'Editar tupper':'Preparar tuppers','<form id="pantry2CookForm" class="pantry3-form" data-id="'+pantry3Escape(id||'')+'">'+ 
   '<label>Qué has preparado<select name="recipe" id="pantry2Recipe">'+RECIPES.filter(x=>['mixed','plain'].includes(x.group)).map(x=>
   '<option value="'+x.id+'"'+(recipe===x.id?' selected':'')+'>'+pantry3Escape(x.name)+'</option>').join('')+
@@ -263,7 +274,7 @@ function pantry3OpenCook(id=null){
   '<div class="pantry3-ingredients-heading"><strong>Porciones utilizadas</strong><small>¼, ½ o 1 envase se reparten entre todos los tuppers del lote</small></div>'+ 
   '<div id="pantry2IngredientRows">'+pantry3Rows(ingredients)+'</div>'+ 
   '<div class="pantry3-cook-more"><button type="button" data-action="pantry3-ingredient-add">+ Ingrediente</button>'+ 
-  '<button type="button" data-action="pantry3-cook-details">✎ Nombre y fecha</button></div>'+ 
+  '<button type="button" data-action="pantry3-cook-details" aria-controls="pantry3CookDetails" aria-expanded="false">✎ Nombre y fecha</button></div>'+ 
   '<div id="pantry3CookDetails" class="pantry3-advanced" hidden>'+ 
   '<label>Nombre del plato<input name="title" maxlength="90" value="'+pantry3Escape(t?.title||r?.name||'Mi tupper')+'" required></label>'+ 
   '<label>Fecha<input type="date" name="date" value="'+pantry3Escape(t?.date||isoToday())+'" required></label></div>'+ 
@@ -286,8 +297,12 @@ function pantry3ApplyPortion(row,fraction){
   if(pcsInput)pcsInput.value=row.querySelector('[data-basic-pcs]').value;
  }
  row.dataset.pantry3Fraction=String(fraction);row.dataset.pantry3Pack=String(pack.size);
- row.querySelector('.pantry3-ing-total').textContent=pantryQty(qty,pantry2Unit(basicId))+' por tupper · '+pantryQty(total,pantry2Unit(basicId))+' en el lote';
- row.querySelectorAll('.pantry3-portions button').forEach(btn=>btn.classList.toggle('selected',Number(btn.dataset.fraction)===fraction));
+ const result=row.querySelector('.pantry3-ing-total'),label=pantryQty(qty,pantry2Unit(basicId))+' por tupper · '+pantryQty(total,pantry2Unit(basicId))+' en el lote';
+ if(result.textContent!==label){result.textContent=label;pantry3AmountMotion(result,'pantry-portion');}
+ row.querySelectorAll('.pantry3-portions button').forEach(btn=>{
+  const selected=Number(btn.dataset.fraction)===fraction;
+  btn.classList.toggle('selected',selected);btn.setAttribute?.('aria-pressed',String(selected));
+ });
 }
 function pantry3Form(form){
  const v=new FormData(form);
@@ -306,7 +321,15 @@ function pantry3Form(form){
    pantry3RememberSize(id,size);
    if(min!==null)pantry2Data().stock[id].min=min;
   }
-  closeModal();changed(mode==='count'?'Inventario corregido.':'Compra incorporada a la despensa.');return true;
+  const focused=document.activeElement,restore=dinoModalOpener?.dataset.id===id&&
+   (focused===document.body||Boolean(focused?.closest?.('#modalMount')));
+  closeModal();changed(mode==='count'?'Inventario corregido.':'Compra incorporada a la despensa.');
+  if(activeView==='pantry'){
+   const tile=[...document.querySelectorAll('#pantryCatalog [data-action="pantry3-open"]')].find(control=>control.dataset.id===id);
+   if(restore)tile?.focus({preventScroll:true});
+   pantry3AmountMotion(tile?.querySelector('.pantry3-tile-quantity'),'pantry-stock-updated');
+  }
+  return true;
  }
  if(form.id==='pantry2CookForm'){
   pantry3CanonicalizeCook(form);
@@ -330,7 +353,7 @@ function pantry3Action(button){
  const action=button.dataset.action,id=button.dataset.id;
  switch(action){
   case 'pantry3-tab':pantry3SelectTab(id);return true;
-  case 'pantry3-open':pantry3OpenBuy(id);return true;
+  case 'pantry3-open':dinoModalOpener=button;pantry3OpenBuy(id);return true;
   case 'pantry3-open-tuppers':pantry3OpenTupperGroup(id);return true;
   case 'pantry3-search-toggle':pantry3SetSearch(!pantry3Searching);return true;
   case 'pantry3-nutrition':{
@@ -350,16 +373,26 @@ function pantry3Action(button){
    return true;
   }
   case 'pantry3-package-plus':case 'pantry3-package-minus':{
-   const input=$('#pantry3BuyForm [name="packages"]');if(input)input.value=String(Math.max(1,Math.min(100,(Number(input.value)||1)+(action.endsWith('plus')?1:-1))));return true;
+   const input=$('#pantry3BuyForm [name="packages"]');
+   if(input){
+    const value=String(Math.max(1,Math.min(100,(Number(input.value)||1)+(action.endsWith('plus')?1:-1))));
+    if(input.value!==value){input.value=value;pantry3AmountMotion(input,'pantry-pack-count');}
+   }
+   return true;
   }
   case 'pantry3-select-size':{
    const form=$('#pantry3BuyForm'),input=form?.querySelector('[name="size"]');if(input)input.value=button.dataset.size;
-   for(const b of form?.querySelectorAll('.pantry3-choice')||[])b.classList.toggle('selected',b===button);
+   for(const b of form?.querySelectorAll('.pantry3-choice')||[]){
+    b.classList.toggle('selected',b===button);b.setAttribute('aria-pressed',String(b===button));
+   }
    return true;
   }
   case 'pantry3-cook-number':{
-   const input=$('#pantry2CookForm [name="count"]');if(input)input.value=button.dataset.value;
-   for(const b of $('#pantry2CookForm')?.querySelectorAll('.pantry3-cook-count button')||[])b.classList.toggle('selected',b===button);
+   const input=$('#pantry2CookForm [name="count"]');
+   if(input&&input.value!==button.dataset.value){input.value=button.dataset.value;pantry3AmountMotion(input,'pantry-cook-count');}
+   for(const b of $('#pantry2CookForm')?.querySelectorAll('.pantry3-cook-count button')||[]){
+    b.classList.toggle('selected',b===button);b.setAttribute('aria-pressed',String(b===button));
+   }
    for(const row of $('#pantry2IngredientRows')?.children||[])if(row.dataset.pantry3Fraction)pantry3ApplyPortion(row,Number(row.dataset.pantry3Fraction));
    return true;
   }
@@ -367,15 +400,21 @@ function pantry3Action(button){
    const row=$('#pantry2IngredientRows')?.querySelector('[data-row="'+button.dataset.index+'"]');if(row)pantry3ApplyPortion(row,Number(button.dataset.fraction));return true;
   }
   case 'pantry3-ingredient-edit':{
-   const row=$('#pantry2IngredientRows')?.querySelector('[data-row="'+button.dataset.index+'"]');if(row){const p=row.querySelector('.pantry3-ing-edit');p.hidden=!p.hidden;}return true;
+   const row=$('#pantry2IngredientRows')?.querySelector('[data-row="'+button.dataset.index+'"]');
+   pantry3ToggleCookPanel(button,row?.querySelector('.pantry3-ing-edit'),'pantry-ingredient-edit');return true;
   }
   case 'pantry3-cook-details':{
-   const p=$('#pantry3CookDetails');if(p)p.hidden=!p.hidden;return true;
+   pantry3ToggleCookPanel(button,$('#pantry3CookDetails'),'pantry-cook-details');return true;
   }
   case 'pantry3-ingredient-add':{
    const box=$('#pantry2IngredientRows');if(!box||box.children.length>=25)return true;
    const i=box.children.length,w=document.createElement('div');w.innerHTML=pantry3IngredientRow({foodId:'',qty:''},i);
-   const el=w.firstElementChild;if(el)box.appendChild(el);return true;
+   const el=w.firstElementChild;
+   if(el){
+    box.appendChild(el);
+    if(typeof dinoSlide==='function')dinoSlide(el,'pantry-ingredient-add',0,6,{duration:200});
+   }
+   return true;
   }
   default:return false;
  }
@@ -406,13 +445,21 @@ if(typeof document!=='undefined'&&document.addEventListener){
    const button=$('#pantry3BuyForm .pantry3-submit');if(button)button.textContent=counted?'Guardar existencias':'Registrar compra';
   }
   if(event.target.matches('#pantry2CookForm [name="count"]')){
+   for(const button of $('#pantry2CookForm')?.querySelectorAll('.pantry3-cook-count button')||[]){
+    const selected=button.dataset.value===event.target.value;
+    button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));
+   }
    for(const row of $('#pantry2IngredientRows')?.children||[])if(row.dataset.pantry3Fraction)pantry3ApplyPortion(row,Number(row.dataset.pantry3Fraction));
   }
   if(event.target.matches('#pantry2IngredientRows [name^="ing"]')){
    const row=event.target.closest('.pantry3-ingredient');if(!row)return;
-   const idx=Number(row.dataset.row),name=event.target.value,qty=Number(row.querySelector('[data-basic-qty]')?.value||0);
-   const w=document.createElement('div');w.innerHTML=pantry3IngredientRow({foodId:name,qty},idx);row.replaceWith(w.firstElementChild);
-   const edit=$('#pantry2IngredientRows [data-row="'+idx+'"] .pantry3-ing-edit');if(edit)edit.hidden=false;
+   const idx=Number(row.dataset.row),name=event.target.value,qty=Number(row.querySelector('[data-basic-qty]')?.value||0),restore=document.activeElement===event.target;
+   const w=document.createElement('div');w.innerHTML=pantry3IngredientRow({foodId:name,qty},idx);
+   const next=w.firstElementChild;
+   const edit=next.querySelector('.pantry3-ing-edit'),button=next.querySelector('[data-action="pantry3-ingredient-edit"]');
+   edit.hidden=false;button.setAttribute('aria-expanded','true');
+   row.replaceWith(next);
+   if(restore)edit.querySelector('select')?.focus({preventScroll:true});
   }
   if(event.target.id==='pantry2Recipe'){
    // The legacy change handler already swaps rows using pantry2Rows; follow after that handler.

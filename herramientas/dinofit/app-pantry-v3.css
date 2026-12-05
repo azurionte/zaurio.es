@@ -73,3 +73,11 @@
 .pantry3-nutrition dl { display: grid; gap: .25rem .9rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); margin: .6rem 0; }
 .pantry3-nutrition dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; border-bottom: 1px solid rgba(173,222,215,.12); }
 .pantry3-nutrition dd { margin: 0; text-align: end; }
+
+/* Short press feedback; the stock and preparation controls keep their layout. */
+@media(prefers-reduced-motion:no-preference){
+ .pantry3-pack-count button,.pantry3-choice,.pantry3-cook-count button,.pantry3-portions button,.pantry3-cook-more button,.pantry3-ing-pencil{
+  transition:scale .16s ease-out,background-color .19s,border-color .19s,color .19s;
+ }
+ .pantry3-pack-count button:active,.pantry3-choice:active,.pantry3-cook-count button:active,.pantry3-portions button:active,.pantry3-cook-more button:active,.pantry3-ing-pencil:active{scale:.96}
+}
