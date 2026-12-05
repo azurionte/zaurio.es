@@ -32,7 +32,11 @@ function closeModal(){
 }
 function renderModal(title,body,footer=''){
  const mount=$('#modalMount'),focused=document.activeElement;
- if(focused&&focused!==document.body&&!mount.contains?.(focused))dinoModalOpener=focused;
+ const previous=mount.querySelector('.modal-backdrop[inert]'),exitPanel=previous?.querySelector('.modal');
+ const showing=exitPanel?.getAttribute('aria-label')===title&&typeof getComputedStyle==='function'?getComputedStyle(exitPanel):null;
+ const start=showing?{opacity:showing.opacity,translate:showing.translate,scale:showing.scale}:null;
+ const veil=start?getComputedStyle(previous).opacity:0;
+ if(!dinoModalOpener&&focused&&focused!==document.body&&!mount.contains?.(focused))dinoModalOpener=focused;
  mount.innerHTML='<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="'+htmlSafe(title)+'">'+
  '<div class="modal-heading"><h2>'+htmlSafe(title)+'</h2><button type="button" class="modal-close" data-action="close-modal" aria-label="Cerrar">×</button></div>'+
  '<div class="modal-content">'+body+'</div>'+
@@ -40,14 +44,16 @@ function renderModal(title,body,footer=''){
  mount.hidden=false;
  mount.querySelector('input:not([type=hidden]),textarea,select,button')?.focus();
  const backdrop=mount.querySelector('.modal-backdrop'),modal=backdrop?.querySelector('.modal');
- dinoAnimate(backdrop,'modal-backdrop-open',[{opacity:0},{opacity:1}],{duration:195});
- dinoAnimate(modal,'modal-open',dinoModalFrames(modal,dinoModalOpener),{duration:265});
+ const frames=dinoModalFrames(modal,dinoModalOpener);
+ if(start)frames[0]=start;
+ dinoAnimate(backdrop,'modal-backdrop-open',[{opacity:veil},{opacity:1}],{duration:start?155:195});
+ dinoAnimate(modal,'modal-open',frames,{duration:start?175:265});
 }
 function confirmInDinoFit({title,message,accept='Eliminar',run}){
  dinoConfirmPending=run;
  openModalType='confirm';
  renderModal(title,'<p class="helper">'+htmlSafe(message)+'</p>',
-  '<div class="tools" style="justify-content:flex-end"><button type="button" class="click" data-action="close-modal">Cancelar</button>'+
+  '<div class="tools df-destructive-tools"><button type="button" class="click" data-action="close-modal">Cancelar</button>'+
   '<button type="button" class="click danger" data-action="confirm-in-app">'+htmlSafe(accept)+'</button></div>');
  $('#modalMount')?.querySelector('[data-action="close-modal"]')?.focus?.();
 }
@@ -75,7 +81,8 @@ function openWeightModal(date=selectedDate){
    '<input type="number" name="'+m.id+'" min="0" max="'+m.max+'" step="any" inputmode="decimal" value="'+htmlSafe(val)+'" placeholder="Sin medir"></label>';
  }).join('');
  renderModal(current?'Editar medición':'Nueva medición',
- '<form id="weightForm" class="input-grid">'+
+ '<form id="weightForm" class="input-grid df-weight-form">'+
+ '<div class="df-weight-context"><span aria-hidden="true">◉</span><div><strong>'+(current?locale(current.weight,1)+' kg registrados':'Tu peso de referencia')+'</strong><p>'+(current?'Edita los datos de esta lectura.':'El peso es el único indicador obligatorio.')+'</p></div></div>'+
  '<label>Fecha<input type="date" name="date" value="'+htmlSafe(date)+'" required></label>'+
  '<label>Peso (kg)<input type="number" name="weight" min="20" max="500" step="any" value="'+(current?current.weight:'')+'" inputmode="decimal" required></label>'+
  '<label>Hora (opcional)<input type="time" name="time" value="'+htmlSafe(current?.time||'')+'"></label>'+
@@ -107,7 +114,9 @@ function saveWeightForm(form){
  state.weights=backup.filter(w=>w.date!==next.date);
  state.weights.push(next);
  try{validateState(state)}catch(e){state.weights=backup;throw e}
- selectCalendarDay(next.date,false);closeModal();changed(old?'Medición actualizada.':'Medición añadida.');
+ selectCalendarDay(next.date,false);closeModal();changed((old?'Medición actualizada.':'Medición añadida.')+' Pendiente de sincronizar.');
+ const record=$('[data-history-date="'+next.date+'"]')||$('#dashboard-tab-weight');
+ if(record)dinoAnimate(record,'weight-receipt',[{backgroundColor:'#346054'},{backgroundColor:''}],{duration:560});
 }
 function foodMealSelect(moment){
  return '<select name="meal" aria-label="Momento de la comida">'+
@@ -304,22 +313,31 @@ function saveFoodEntry({date,parts,recipe,previous,meal,note,title,celebrate=tru
  if(!previous&&celebrate)showFoodAdded(next);
  return next;
 }
+const dinoActivityPresets=[10,20,30,45];
 function openActivityModal(){
  openModalType='activity';
  renderModal('Registrar actividad',
- '<form id="activityForm" class="input-grid">'+
- '<label>Fecha<input type="date" name="date" value="'+htmlSafe(selectedDate)+'" required></label>'+
- '<label>Actividad<select name="type"><option>Beat Saber</option><option>Pistol Whip</option><option>Caminar</option><option>Otra</option></select></label>'+
- '<label>Duración (min)<input type="number" name="minutes" step="0.5" min="0.5" max="240" value="7.5" required></label>'+
- '<label style="grid-column:1/-1">Notas<textarea name="note" rows="2"></textarea></label>'+
- '<div class="tools" style="grid-column:1/-1;justify-content:flex-end"><button type="button" class="click" data-action="close-modal">Cancelar</button><button type="submit" class="click primary">Registrar actividad</button></div></form>');
+ '<form id="activityForm" class="df-activity-form">'+
+ '<fieldset class="df-activity-kind"><legend>Qué hiciste</legend><div class="df-activity-choices">'+dinoActivityTypes.map((x,i)=>
+  '<label class="df-activity-choice activity-'+x.color+'"><input type="radio" name="type" value="'+x.name+'"'+(i===0?' checked':'')+'><span><i aria-hidden="true">'+x.icon+'</i>'+x.name+'</span></label>').join('')+'</div></fieldset>'+
+ '<div class="input-grid"><label>Fecha<input type="date" name="date" value="'+htmlSafe(selectedDate)+'" required></label>'+
+ '<label>Duración (min)<input type="number" name="minutes" step="0.5" min="0.5" max="240" inputmode="decimal" value="7.5" required></label></div>'+
+ '<div class="df-activity-presets" role="group" aria-label="Duraciones rápidas">'+dinoActivityPresets.map(min=>'<button type="button" class="pillbutton" data-action="activity-duration" data-id="'+min+'" aria-pressed="false">'+min+' min</button>').join('')+'</div>'+
+ '<label>Notas<textarea name="note" rows="2"></textarea></label>'+
+ '<div class="tools df-form-actions"><button type="button" class="click" data-action="close-modal">Cancelar</button><button type="submit" class="click primary">Registrar actividad</button></div></form>');
+}
+function updateDinoActivityMinutes(input){
+ for(const b of $$('#activityForm [data-action="activity-duration"]'))b.setAttribute('aria-pressed',String(Number(input.value)===Number(b.dataset.id)));
 }
 function saveActivity(form){
  const data=new FormData(form),date=String(data.get('date')),type=String(data.get('type')||''),minutes=asNum(data.get('minutes'));
  if(!dateValid(date)||!isNumber(minutes)||minutes<=0||minutes>240||!type)throw Error('Revisa los datos de la actividad.');
  if(!Array.isArray(state.activities))state.activities=[];
- state.activities.push({id:uid(),date,type,minutes,note:String(data.get('note')||'').slice(0,500)});
- selectCalendarDay(date,false);closeModal();changed('Actividad registrada.');
+ const entry={id:uid(),date,type,minutes,note:String(data.get('note')||'').slice(0,500)};
+ state.activities.push(entry);
+ selectCalendarDay(date,false);closeModal();changed('Actividad anotada. Pendiente de sincronizar.');
+ const row=$$('.df-activity-row').find(el=>el.dataset.activityEntry===entry.id);
+ if(row)dinoAnimate(row,'activity-receipt',[{backgroundColor:'#346054',translate:'0px 6px'},{backgroundColor:'',translate:'0px 0px'}],{duration:540});
 }
 function saveProfile(form){
  const values=new FormData(form),name=String(values.get('profileName')||'').trim(),w=String(values.get('targetWeight')||'').trim();
@@ -462,8 +480,14 @@ async function actionHandler(event){
     case 'chart-zoom':if(['short','full'].includes(button.dataset.mode)&&button.dataset.mode!==chartZoom)changeDinoChart(button,()=>{chartZoom=button.dataset.mode});break;
    case 'set-vr':vrMinutes=Number(button.dataset.minutes);render();break;
    case 'metric':selectedMetric=button.dataset.id;render();break;
-   case 'weight-new':openWeightModal(selectedDate);break;
-   case 'weight-edit':openWeightModal(button.dataset.date);break;
+   case 'history-range':{
+    const ui=dinoHistoryUI(),id=button.dataset.id;
+    if(dinoHistoryRanges.some(([k])=>k===id)&&ui.range!==id){ui.range=id;updateDinoHistory(true);}
+    break;
+   }
+   case 'history-expand':expandDinoHistory(button);break;
+   case 'weight-new':dinoModalOpener=button;openWeightModal(selectedDate);break;
+   case 'weight-edit':dinoModalOpener=button;openWeightModal(button.dataset.date);break;
    case 'close-modal':closeModal();break;
    case 'diary-reference-edit':openDiaryReferenceModal();break;
    case 'diary-reference-reset':saveDiaryReference(null);break;
@@ -496,11 +520,16 @@ async function actionHandler(event){
     }});
     break;
    }
-   case 'add-activity':openActivityModal();break;
+   case 'activity-duration':{
+    const input=$('#activityForm [name="minutes"]'),minutes=Number(button.dataset.id);
+    if(input&&dinoActivityPresets.includes(minutes)){input.value=String(minutes);updateDinoActivityMinutes(input);dinoSlide(input,'activity-duration',0,-3,{duration:155});}
+    break;
+   }
+   case 'add-activity':dinoModalOpener=button;openActivityModal();break;
    case 'delete-activity':{
-    const id=button.dataset.id;
+    const id=button.dataset.id;dinoModalOpener=button;
     confirmInDinoFit({title:'Eliminar actividad',message:'La actividad dejará de aparecer en tu diario.',run:()=>{
-     state.activities=(state.activities||[]).filter(x=>x.id!==id);changed('Actividad eliminada.');
+     state.activities=(state.activities||[]).filter(x=>x.id!==id);changed('Actividad eliminada del diario. Pendiente de sincronizar.');
     }});
     break;
    }
@@ -542,7 +571,10 @@ function changeHandler(event){
  }
 }
 function keyHandler(event){
- if(event.key==='Escape'&&!$('#modalMount').hidden&&!$('#modalMount').querySelector('.modal-backdrop[inert]')){closeModal();return;}
+ if(event.key==='Escape'&&!$('#modalMount').hidden&&!$('#modalMount').querySelector('.modal-backdrop[inert]')){event.preventDefault?.();closeModal();return;}
+ if(event.key==='Escape'&&activeView==='pantry'&&pantry3Searching&&event.target?.closest?.('#pantry3SearchPanel,.pantry3-search-toggle')){
+  event.preventDefault();pantry3SetSearch(false);return;
+ }
  if(event.key==='Escape'&&diaryDetails&&$('#diary-details-panel:not([hidden])')){
   event.preventDefault();setDiaryDetails(null);return;
  }
@@ -575,13 +607,15 @@ async function boot(){
  const login=$('#googleLogin'),retry=$('#retryLoad');
  document.addEventListener('click',actionHandler);
  document.addEventListener('click',event=>{
-  if(!diaryDetails||event.target.closest('.diary-chart-grid,.df-radial-live,#modalMount,[data-action]'))return;
+  if(!diaryDetails||event.target.closest('.diary-chart-grid,.df-radial-live,#modalMount'))return;
   setDiaryDetails(null,{restoreFocus:false});
  });
  document.addEventListener('submit',formHandler);
  document.addEventListener('change',changeHandler);
  document.addEventListener('input',e=>{
   if(e.target.closest('#foodForm'))updateFoodEstimate();
+  if(e.target.id==='dfh-search'){dinoHistoryUI().query=e.target.value;updateDinoHistory();}
+  if(e.target.name==='minutes'&&e.target.closest('#activityForm'))updateDinoActivityMinutes(e.target);
   if(e.target.id==='pantrySearch'){pantryQuery=String(e.target.value||'').trim().toLocaleLowerCase('es');const cards=$('#pantryCatalog');if(cards)cards.innerHTML=pantryCards();}
  });
  document.addEventListener('keydown',keyHandler);

@@ -168,8 +168,8 @@ function pantry3Current(){
   '<section class="pantry3-section" id="pantry3Panel" role="tabpanel" aria-labelledby="pantry3-tab-'+pantry3Tab+'">'+
   '<div class="pantry3-compact-head"><span>'+(pantry3Tab==='tuppers'?'Preparados y disponibles':'Toca un producto para registrar una compra')+'</span>'+ 
   (pantry3Tab==='tuppers'?'<button type="button" data-action="pantry2-cook" class="pantry3-prepare">+ Preparar</button>':
-   '<button type="button" data-action="pantry3-search-toggle" aria-label="Buscar producto" aria-expanded="'+pantry3Searching+'" class="pantry3-search-toggle">⌕</button>')+'</div>'+ 
-  (pantry3Searching&&pantry3Tab!=='tuppers'?'<label class="pantry3-search">Buscar producto<input type="search" id="pantrySearch" placeholder="Café, ajo, yogur..." value="'+pantry3Escape(pantryQuery)+'"></label>':'')+
+   '<button type="button" data-action="pantry3-search-toggle" aria-label="Buscar producto" aria-controls="pantry3SearchPanel" aria-expanded="'+pantry3Searching+'" class="pantry3-search-toggle">⌕</button>')+'</div>'+
+  (pantry3Tab!=='tuppers'?'<div id="pantry3SearchPanel"'+(pantry3Searching?'':' hidden')+'><label class="pantry3-search">Buscar producto<input type="search" id="pantrySearch" placeholder="Café, ajo, yogur..." value="'+pantry3Escape(pantryQuery)+'"></label></div>':'')+
   '<div id="pantryCatalog">'+pantry3Cards()+'</div></section>'+ 
   (purchases.length?'<details class="pantry2-history pantry3-history"><summary>Compras anteriores y deshacer</summary>'+purchases.slice(-8).reverse().map(x=>
    '<div><span>'+pantry3Escape(pantry2FoodName(x.foodId))+' · +'+pantry3Escape(pantryQty(x.qty,pantry2Unit(x.foodId)))+'</span>'+ 
@@ -315,26 +315,38 @@ function pantry3Form(form){
  }
  return false;
 }
+function pantry3SetSearch(open){
+ const panel=$('#pantry3SearchPanel'),toggle=$('.pantry3-search-toggle'),input=$('#pantrySearch');
+ pantry3Searching=open;
+ toggle?.setAttribute('aria-expanded',String(open));
+ if(!open){
+  toggle?.focus?.({preventScroll:true});
+  if(pantryQuery){pantryQuery='';if(input)input.value='';const results=$('#pantryCatalog');if(results)results.innerHTML=pantry3Cards();}
+ }
+ dinoDisclosure(panel,open,'pantry-search');
+ if(open)input?.focus?.({preventScroll:true});
+}
 function pantry3Action(button){
  const action=button.dataset.action,id=button.dataset.id;
  switch(action){
   case 'pantry3-tab':pantry3SelectTab(id);return true;
   case 'pantry3-open':pantry3OpenBuy(id);return true;
   case 'pantry3-open-tuppers':pantry3OpenTupperGroup(id);return true;
-  case 'pantry3-search-toggle':
-   pantry3Searching=!pantry3Searching;pantryQuery='';render();
-   if(pantry3Searching){$('#pantrySearch')?.focus?.({preventScroll:true});dinoSlide($('.pantry3-search'),'pantry-search',0,-7,{duration:170});}
-   else $('.pantry3-search-toggle')?.focus?.({preventScroll:true});
-   return true;
+  case 'pantry3-search-toggle':pantry3SetSearch(!pantry3Searching);return true;
   case 'pantry3-nutrition':{
    const pane=$('#pantry3Nutrition'),form=$('#pantry3BuyForm');
-   if(pane&&form){if(pane.hidden)pane.innerHTML=dfNutritionProductMarkup(food(form.dataset.id));pane.hidden=!pane.hidden;
-    button.setAttribute('aria-expanded',String(!pane.hidden));
-    if(!pane.hidden)dinoSlide(pane,'pantry-nutrients',0,-6,{duration:175});}
+   if(pane&&form){
+    const open=button.getAttribute('aria-expanded')!=='true';
+    if(open&&pane.hidden)pane.innerHTML=dfNutritionProductMarkup(food(form.dataset.id));
+    button.setAttribute('aria-expanded',String(open));dinoDisclosure(pane,open,'pantry-nutrients');
+   }
    return true;
   }
   case 'pantry3-edit-buy':{
-   const panel=$('#pantry3Advanced');if(panel){panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}
+   const panel=$('#pantry3Advanced');if(panel){
+    const open=button.getAttribute('aria-expanded')!=='true';
+    button.setAttribute('aria-expanded',String(open));dinoDisclosure(panel,open,'pantry-edit');
+   }
    return true;
   }
   case 'pantry3-package-plus':case 'pantry3-package-minus':{

@@ -615,54 +615,152 @@ function foodDiaryDetails(){
   '<div class="food-diary-heading"><div><h3>'+htmlSafe(title)+'</h3><p>Toca un registro para ver o editar los detalles.</p></div>'+
    diaryDetailButton(diaryDetails,'Ocultar detalle')+'</div>'+body+'</section>';
 }
+const dinoActivityTypes=[
+ {name:'Beat Saber',icon:'🎮',color:'vr'},{name:'Pistol Whip',icon:'⚡',color:'arcade'},{name:'Caminar',icon:'👟',color:'walk'},{name:'Otra',icon:'✦',color:'other'}
+];
+function dinoActivityType(name){return dinoActivityTypes.find(x=>x.name===name)||dinoActivityTypes.at(-1);}
 function dayRecords(kind='all'){
  const activities=getActivity(selectedDate);
- const sport=activities.length?activities.map(a=>'<div class="day-entry"><div><strong>'+htmlSafe(a.type||'Actividad')+'</strong><small>'+htmlSafe(a.note||'Actividad física')+'</small></div><strong>'+locale(a.minutes,1)+' min'+(Number.isFinite(a.activeKcal)?' · '+locale(a.activeKcal,0)+' kcal activas':'')+'</strong><button type="button" class="click sm" data-action="delete-activity" data-id="'+htmlSafe(a.id)+'">Eliminar</button></div>').join(''):
- '<div class="helper">Sin actividad registrada.</div>';
+ const sport=activities.length?activities.map(a=>{
+  const type=dinoActivityType(a.type),name=htmlSafe(a.type||'Actividad');
+  return '<article class="day-entry df-activity-row activity-'+type.color+'" data-activity-entry="'+htmlSafe(a.id)+'"><span class="df-activity-icon" aria-hidden="true">'+type.icon+'</span>'+
+   '<div class="df-activity-copy"><strong>'+name+'</strong>'+(a.note?'<small>'+htmlSafe(a.note)+'</small>':'')+'</div><div class="df-activity-time"><strong>'+locale(a.minutes,1)+' <small>min</small></strong>'+
+   (Number.isFinite(a.activeKcal)?'<small>'+locale(a.activeKcal,0)+' kcal activas</small>':'')+'</div><button type="button" class="click sm" data-action="delete-activity" data-id="'+htmlSafe(a.id)+'" aria-label="Eliminar '+name+'">Eliminar</button></article>';
+ }).join(''):'<div class="df-record-empty"><span aria-hidden="true">👟</span><div><strong>Sin actividad registrada</strong><p>Cuando registres una sesión, aparecerá aquí.</p></div></div>';
  const complete=(state.completeDays||[]).includes(selectedDate);
  const foodSection='<section class="section nutrition-overview food-records-section">'+foodSummary(dayLogs(),complete)+'</section>';
- const activitySection='<section class="section"><div class="section-head"><div><h2>Actividad física</h2><p>Sesiones y minutos reales registrados.</p></div><button type="button" class="click sm" data-action="add-activity">+ Actividad</button></div>'+
+ const activitySection='<section class="section df-activity-section"><div class="section-head"><div><h2>Actividad física</h2><p>Sesiones y minutos reales registrados.</p></div><button type="button" class="click sm" data-action="add-activity">+ Actividad</button></div>'+
   '<div class="day-entries">'+sport+'</div></section>';
  return kind==='food'?foodSection:kind==='activity'?activitySection:foodSection+activitySection;
 }
+let dinoHistoryLocal;
+const dinoHistoryRanges=[['7','7 días'],['30','30 días'],['all','Todo']];
+function dinoHistoryUI(){
+ if(!dinoHistoryLocal||dinoHistoryLocal.owner!==account?.id)dinoHistoryLocal={owner:account?.id,query:'',range:'all',expanded:new Set()};
+ return dinoHistoryLocal;
+}
+function dinoHistorySearch(value){
+ return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+}
+function dinoHistoryCurrent(tracking=trackingStart()){
+ const ui=dinoHistoryUI(),query=dinoHistorySearch(ui.query);
+ const eligible=sortedWeights().filter(w=>w.date>=tracking&&w.date<=selectedDate);
+ const min=ui.range==='all'?tracking:addDays(selectedDate,1-Number(ui.range));
+ const visible=eligible.filter(w=>w.date>=min&&(!query||dinoHistorySearch([w.date,readableDate(w.date),locale(w.weight,1),w.note].filter(Boolean).join(' ')).includes(query)));
+ return {total:eligible.length,visible:visible.reverse(),filtered:ui.range!=='all'||Boolean(query)};
+}
+function dinoHistorySummary(view){
+ const count=view.visible.length,word=count===1?'medición':'mediciones';
+ return view.filtered?count+' de '+view.total+' '+word:count+' '+word;
+}
+function dinoHistoryRows({visible,filtered}){
+ const expanded=dinoHistoryUI().expanded;
+ if(!visible.length)return '<tr><td colspan="6"><div class="df-record-empty"><span aria-hidden="true">⌕</span><div><strong>'+(filtered?'No hay coincidencias':'Aún no hay mediciones')+'</strong><p>'+(filtered?'Prueba otra fecha o amplía el periodo.':'Tus pesadas aparecerán aquí.')+'</p></div></div></td></tr>';
+ return visible.map(w=>{
+  const id='alt-'+w.date,count=Array.isArray(w.alternates)?w.alternates.length:0,open=expanded.has(id);
+  const label=count===1?'1 lectura adicional':count+' lecturas adicionales';
+  const date=htmlSafe(w.date);
+  return '<tr class="dfh-reading" data-history-date="'+date+'"><th scope="row"><time datetime="'+date+'">'+htmlSafe(readableDate(w.date))+'</time>'+
+   (count?'<button id="dfh-control-'+id+'" class="dfh-disclosure" type="button" data-action="history-expand" data-id="'+id+'" aria-controls="dfh-room-'+id+'" aria-expanded="'+open+'"><span aria-hidden="true">›</span>'+label+'</button>':'')+
+   '</th><td class="dfh-weight"><strong>'+locale(w.weight,1)+'</strong> <small>kg</small></td><td>'+(!isNumber(w.bodyFat)?'—':locale(w.bodyFat,1)+' %')+'</td><td>'+(!isNumber(w.muscleMass)?'—':locale(w.muscleMass,1)+' kg')+'</td><td>'+(!isNumber(w.bodyWater)?'—':locale(w.bodyWater,1)+' %')+'</td><td><button id="dfh-edit-'+date+'" type="button" class="click sm" data-action="weight-edit" data-date="'+date+'">Editar</button></td></tr>'+
+   (count?'<tr class="dfh-alternate"><td colspan="6"><div id="dfh-room-'+id+'" class="dfh-reveal"'+(open?'':' hidden')+'><ul class="dfh-extra-list">'+w.alternates.map(a=>'<li><span>'+htmlSafe(a.time||'Sin hora')+'</span><strong>'+locale(a.weight,1)+' kg</strong>'+(isNumber(a.bodyFat)?'<span>Grasa '+locale(a.bodyFat,1)+' %</span>':'')+'</li>').join('')+'</ul></div></td></tr>':'');
+ }).join('');
+}
+function updateDinoHistory(range=false){
+ const ui=dinoHistoryUI(),data=dinoHistoryCurrent(),table=$('#dfh-body'),count=$('#dfh-count');
+ if(!table||!count)return;
+ table.innerHTML=dinoHistoryRows(data);
+ count.textContent=dinoHistorySummary(data);
+ for(const button of $$('.dfh-filters [data-action="history-range"]'))button.setAttribute('aria-pressed',String(ui.range===button.dataset.id));
+ if(range)dinoSlide($('#dfh-results'),'history-range',0,7,{duration:205});
+}
+const dinoReveals=new WeakMap();
+function dinoDisclosure(panel,open,key){
+ if(!panel)return;
+ if(typeof panel.animate!=='function'||matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const previous=dinoReveals.get(panel);dinoReveals.delete(panel);previous?.animation?.cancel();
+  panel.classList.remove('df-motion-reveal');panel.hidden=!open;panel.inert=!open;return;
+ }
+ const vertical=['paddingBlockStart','paddingBlockEnd','marginBlockStart','marginBlockEnd','borderBlockStartWidth','borderBlockEndWidth'];
+ const zero={height:'0px',opacity:0,...Object.fromEntries(vertical.map(key=>[key,'0px']))};
+ const measure=()=>{
+  const css=getComputedStyle(panel);
+  return {height:panel.getBoundingClientRect().height+'px',opacity:css.opacity,...Object.fromEntries(vertical.map(key=>[key,css[key]]))};
+ };
+ const from=panel.hidden?zero:measure();
+ panel.hidden=false;panel.inert=!open;
+ // Measure after cancelling the old keyframes, but before paint, so quick reversals retain their travel.
+ dinoReveals.get(panel)?.animation?.cancel();
+ const to=open?measure():zero,run={animation:null};
+ dinoReveals.set(panel,run);
+ panel.classList.add('df-motion-reveal');
+ run.animation=dinoAnimate(panel,key,[from,to],{duration:Math.min(245,Math.max(145,Math.abs(parseFloat(to.height)-parseFloat(from.height))*1.5)),fill:'both'});
+ const finish=()=>{
+  if(dinoReveals.get(panel)!==run)return;
+  dinoReveals.delete(panel);panel.hidden=!open;panel.classList.remove('df-motion-reveal');run.animation?.cancel();
+ };
+ if(run.animation)run.animation.finished.then(finish,finish);else finish();
+}
+function expandDinoHistory(control){
+ const id=control.dataset.id,panel=$('#dfh-room-'+id);if(!panel)return;
+ const ui=dinoHistoryUI(),open=!ui.expanded.has(id);
+ if(open)ui.expanded.add(id);else ui.expanded.delete(id);
+ control.setAttribute('aria-expanded',String(open));
+ dinoDisclosure(panel,open,'history-expand');
+}
 function currentHistory(){
- const tracking=trackingStart(),valid=sortedWeights(),recent=valid.filter(w=>w.date>=tracking),older=valid.filter(w=>w.date<tracking);
- const history=Array.isArray(state.history)?state.history:[];
- let html='<div class="view-head"><h1>Historial de mediciones</h1><p>Mediciones recientes y lecturas antiguas conservadas por separado.</p></div>';
- html+=weightGraph();
- html+='<section class="section"><div class="section-head"><div><h2>Mediciones actuales</h2><p>'+recent.length+' días registrados desde '+htmlSafe(readableDate(tracking))+'</p></div><button class="click sm" data-action="weight-new">+ Medición</button></div>'+
- '<div class="history-scroll"><table class="history-table"><thead><tr><th>Fecha</th><th>Peso</th><th>Grasa</th><th>Músculo</th><th>Agua</th><th></th></tr></thead><tbody>'+
- recent.filter(w=>w.date<=selectedDate).slice().reverse().map(w=>'<tr><td>'+htmlSafe(readableDate(w.date))+(Array.isArray(w.alternates)&&w.alternates.length?'<details><summary class="helper">+'+w.alternates.length+' lectura adicional</summary>'+w.alternates.map(a=>'<div class="helper">'+htmlSafe(a.time||'Sin hora')+' · '+locale(a.weight,1)+' kg'+(isNumber(a.bodyFat)?' · grasa '+locale(a.bodyFat,1)+' %':'')+'</div>').join('')+'</details>':'')+'</td><td>'+locale(w.weight,1)+' kg</td><td>'+(!isNumber(w.bodyFat)?'—':locale(w.bodyFat,1)+' %')+'</td><td>'+(!isNumber(w.muscleMass)?'—':locale(w.muscleMass,1)+' kg')+'</td><td>'+(!isNumber(w.bodyWater)?'—':locale(w.bodyWater,1)+' %')+'</td><td><button type="button" class="click sm" data-action="weight-edit" data-date="'+w.date+'">Editar</button></td></tr>').join('')+
- '</tbody></table></div></section>';
- html+='<section class="section"><div class="section-head"><div><h2>Archivo anterior</h2><p>No se mezcla con la curva de seguimiento actual.</p></div><span class="helper">'+older.length+' lecturas anteriores</span></div>'+
- (older.length||history.length?'<details><summary class="click" style="display:inline-block">Mostrar archivo</summary><div class="history-scroll section-gap"><table class="history-table"><thead><tr><th>Fecha</th><th>Peso</th><th>Origen</th></tr></thead><tbody>'+
- older.map(w=>'<tr><td>'+htmlSafe(readableDate(w.date))+'</td><td>'+locale(w.weight,1)+' kg</td><td>Registro anterior</td></tr>').join('')+
- history.flatMap(h=>([{date:h.startDate,weight:h.start},...(h.weights||[])]).filter(w=>dateValid(w.date)&&isNumber(w.weight)).map(w=>'<tr><td>'+htmlSafe(readableDate(w.date))+'</td><td>'+locale(w.weight,1)+' kg</td><td>'+htmlSafe(h.name||'Archivo')+'</td></tr>')).join('')+
- '</tbody></table></div></details>':'<div class="empty">Sin lecturas archivadas.</div>')+'</section>';
- return html;
+ const tracking=trackingStart(),old=sortedWeights().filter(w=>w.date<tracking),ui=dinoHistoryUI(),data=dinoHistoryCurrent(tracking),archiveOpen=ui.expanded.has('archive');
+ const archive=Array.isArray(state.history)?state.history:[];
+ const archiveRows=old.map(w=>'<tr><th scope="row">'+htmlSafe(readableDate(w.date))+'</th><td>'+locale(w.weight,1)+' kg</td><td>Registro anterior</td></tr>')
+  .concat(archive.flatMap(h=>([{date:h.startDate,weight:h.start},...(h.weights||[])]).filter(w=>dateValid(w.date)&&isNumber(w.weight)).map(w=>'<tr><th scope="row">'+htmlSafe(readableDate(w.date))+'</th><td>'+locale(w.weight,1)+' kg</td><td>'+htmlSafe(h.name||'Archivo')+'</td></tr>')));
+ return '<div class="view-head"><h1>Historial de mediciones</h1><p>Tus pesadas actuales y las lecturas que guardaste antes del seguimiento.</p></div>'+weightGraph()+
+  '<section class="section dfh-current"><div class="section-head"><div><h2>Mediciones actuales</h2><p>Desde '+htmlSafe(readableDate(tracking))+'</p></div><button id="dfh-new" type="button" class="click sm" data-action="weight-new">+ Medición</button></div>'+
+  '<div class="dfh-toolbar"><div class="dfh-filters" role="group" aria-label="Periodo de mediciones">'+dinoHistoryRanges.map(([k,label])=>
+   '<button id="dfh-range-'+k+'" class="pillbutton" type="button" data-action="history-range" data-id="'+k+'" aria-pressed="'+(k===ui.range)+'">'+label+'</button>').join('')+'</div>'+
+  '<label class="dfh-search"><span class="dino-sr-only">Buscar mediciones por fecha, peso o nota</span><span aria-hidden="true">⌕</span><input id="dfh-search" type="search" value="'+htmlSafe(ui.query)+'" placeholder="Buscar mediciones" autocomplete="off"></label></div>'+
+  '<p id="dfh-count" class="dfh-count" role="status">'+dinoHistorySummary(data)+'</p>'+
+  '<div class="history-scroll" id="dfh-results" tabindex="0" role="region" aria-label="Tabla de mediciones actuales"><table class="history-table dfh-results"><thead><tr><th scope="col">Fecha</th><th scope="col">Peso</th><th scope="col">Grasa</th><th scope="col">Músculo</th><th scope="col">Agua</th><th scope="col"><span class="dino-sr-only">Acciones</span></th></tr></thead><tbody id="dfh-body">'+dinoHistoryRows(data)+'</tbody></table></div></section>'+
+  '<section class="section dfh-archive"><div class="section-head"><div><h2>Archivo anterior</h2><p>Se conserva aparte de la curva actual.</p></div><span class="dfh-count">'+archiveRows.length+(archiveRows.length===1?' lectura':' lecturas')+'</span></div>'+
+  (archiveRows.length?'<button id="dfh-control-archive" class="click dfh-disclosure" type="button" data-action="history-expand" data-id="archive" aria-controls="dfh-room-archive" aria-expanded="'+archiveOpen+'"><span aria-hidden="true">›</span>Lecturas archivadas</button>'+
+   '<div id="dfh-room-archive" class="dfh-reveal"'+(archiveOpen?'':' hidden')+'><div class="history-scroll section-gap" id="dfh-archive-scroll" tabindex="0" role="region" aria-label="Tabla de lecturas archivadas"><table class="history-table"><thead><tr><th scope="col">Fecha</th><th scope="col">Peso</th><th scope="col">Origen</th></tr></thead><tbody>'+archiveRows.join('')+'</tbody></table></div></div>':
+   '<div class="df-record-empty"><span aria-hidden="true">◇</span><div><strong>Sin lecturas archivadas</strong><p>El archivo no afecta a tus proyecciones.</p></div></div>')+'</section>';
+}
+function renderDinoHistory(content,markup){
+ if(!content.querySelector?.('.dfh-current')){content.innerHTML=markup;return;}
+ const focus=document.activeElement,focusId=focus&&content.contains?.(focus)&&/^dfh-/.test(focus.id)?focus.id:null;
+ const selection=focusId==='dfh-search'?[focus.selectionStart,focus.selectionEnd]:null;
+ const scrolls=['dfh-results','dfh-archive-scroll'].map(id=>[id,content.querySelector('#'+id)?.scrollTop,content.querySelector('#'+id)?.scrollLeft]);
+ content.innerHTML=markup;
+ for(const [id,top,left] of scrolls){const next=content.querySelector('#'+id);if(next&&Number.isFinite(top)){next.scrollTop=top;next.scrollLeft=left;}}
+ const nextFocus=focusId?content.querySelector('#'+focusId):null;
+ nextFocus?.focus?.({preventScroll:true});
+ if(selection&&selection.every(Number.isFinite))nextFocus?.setSelectionRange?.(...selection);
 }
 function currentSettings(){
  const p=state.profile;
  return '<div class="view-head"><h1>Ajustes</h1><p>Objetivos, periodo de seguimiento, importación y exportación.</p></div>'+
  '<section class="section"><div class="section-head"><div><h2>Tu perfil</h2><p>Los cambios afectarán a tus proyecciones y gráficas.</p></div></div>'+
- '<form id="profileForm" class="profile-layout">'+
- '<label>Nombre visible<input name="profileName" maxlength="80" value="'+htmlSafe(p.name||'')+'" required></label>'+
- '<label>Peso objetivo (kg)<input name="targetWeight" type="number" min="20" max="500" step="0.1" inputmode="decimal" value="'+(isNumber(p.targetWeight)?p.targetWeight:'')+'"></label>'+
- '<label>Fecha de inicio del seguimiento actual<input name="trackingStartDate" type="date" value="'+trackingStart()+'"></label>'+
- '<label>Altura (cm)<input name="height" type="number" min="100" max="250" step="0.1" inputmode="decimal" value="'+(isNumber(p.height)?p.height:'')+'"></label>'+
+ '<form id="profileForm" class="df-settings-form">'+
+ '<fieldset><legend>Datos personales</legend><label>Nombre visible<input name="profileName" maxlength="80" value="'+htmlSafe(p.name||'')+'" required></label>'+
+ '<label>Altura (cm)<input name="height" type="number" min="100" max="250" step="0.1" inputmode="decimal" value="'+(isNumber(p.height)?p.height:'')+'"></label></fieldset>'+
+ '<fieldset><legend>Seguimiento</legend><label>Peso objetivo (kg)<input name="targetWeight" type="number" min="20" max="500" step="0.1" inputmode="decimal" value="'+(isNumber(p.targetWeight)?p.targetWeight:'')+'"></label>'+
+ '<label>Fecha de inicio<input name="trackingStartDate" type="date" value="'+trackingStart()+'"></label></fieldset>'+
  '<div><button type="submit" class="click primary">Guardar perfil</button></div></form></section>'+
  '<section class="section"><div class="section-head"><div><h2>Importar las mediciones de ChatGPT</h2><p>Incorpora varias fechas de golpe sin borrar registros anteriores.</p></div></div>'+
  '<p class="helper">Puedes abrir un enlace de importación preparado en esta conversación o pegar aquí un JSON. Solo se modifican los campos de las fechas incluidas.</p>'+
  '<textarea id="importJson" aria-label="JSON de mediciones" rows="6" class="section-gap" placeholder=\'{"type":"dinofit-chat-import-v1","weights":[{"date":"2026-01-15","weight":95.0}]}\'></textarea>'+
  '<div class="tools section-gap"><button type="button" class="click primary" data-action="import-paste">Importar ahora</button></div>'+
  (lastImportSummary?'<div class="notice success section-gap">'+htmlSafe(lastImportSummary)+'</div>':'')+'</section>'+
- '<section class="section"><h2>Copia de seguridad y sesión</h2><p class="helper section-gap">Exporta todas tus comidas, pesadas y actividad en un archivo JSON privado.</p><div class="tools section-gap"><button type="button" class="click" data-action="export">Descargar copia JSON</button><button type="button" class="click danger" data-action="logout">Cerrar sesión</button></div></section>';
+ '<section class="section"><h2>Copia de seguridad</h2><p class="helper section-gap">Exporta todas tus comidas, pesadas y actividad en un archivo JSON privado.</p><div class="tools section-gap"><button type="button" class="click" data-action="export">Descargar copia JSON</button></div></section>'+
+ '<section class="section df-settings-session"><div class="section-head"><div><h2>Sesión</h2><p>Estás usando tu cuenta de DinoFit.</p></div><button type="button" class="click danger" data-action="logout">Cerrar sesión</button></div></section>';
 }
 let dinoNutritionRender=null;
 function renderDinoContent(content,markup){
  const previous=dinoNutritionRender;
  if(activeView!=='today'||dashboardArea!=='nutrition'){
-  dinoNutritionRender=null;content.innerHTML=markup;return false;
+  dinoNutritionRender=null;
+  if(activeView==='history')renderDinoHistory(content,markup);else content.innerHTML=markup;
+  return false;
  }
  const next=document.createElement?.('template');
  if(!next?.content){content.innerHTML=markup;dinoNutritionRender=null;return true;}
@@ -1669,6 +1767,28 @@ function dinoRadialOptions(stage,level){
 
 const dinoRadialReduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const dinoRadialCrossingMs=170;
+const dinoRadialMoves=new WeakMap();
+function cancelDinoRadialMove(stage){
+ const run=dinoRadialMoves.get(stage);if(!run)return;
+ dinoRadialMoves.delete(stage);run.animation.cancel();stage.dataset.transition='';stage.querySelector('[data-radial-options]').inert=false;
+}
+function dismissDinoRadial(card){
+ const stage=card.querySelector('[data-radial-stage]'),center=stage.querySelector('.df-radial-center');
+ if(stage.dataset.saving||stage.dataset.level==='confirm')return false;
+ const run=dinoRadialMoves.get(stage);
+ if(run?.key==='closed')return true;
+ if(stage.dataset.level==='closed'){
+  if(!run)return false;
+  const opacity=getComputedStyle(center).opacity,transform=getComputedStyle(center).transform;
+  cancelDinoRadialMove(stage);dinoRadialWave(stage,'out');
+  dinoAnimate(center,'radial-interrupt',[{opacity,transform},{opacity:1,transform:'translate(-50%,-50%) scale(1)'}],{duration:140});
+  return true;
+ }
+ const restore=card.contains(document.activeElement);
+ cancelDinoRadialMove(stage);
+ dinoRadialMove(card,'closed','out',undefined,{restoreFocus:restore});
+ return true;
+}
 function dinoRadialWave(stage,direction){
  if(dinoRadialReduce())return;
  const out=direction==='out', rings=stage.querySelectorAll('.df-radial-halo > i');
@@ -1691,9 +1811,15 @@ function dinoRadialSet(card,level,direction='in',tintOverride,playWave=true){
  opts.innerHTML=open?dinoRadialOptions(stage,level):'';
  if(playWave)dinoRadialWave(stage,direction);
 }
-function dinoRadialMove(card,key,direction,from){
+function dinoRadialMove(card,key,direction,from,{restoreFocus=true}={}){
  const stage=card.querySelector('[data-radial-stage]'), opts=card.querySelector('[data-radial-options]'), center=card.querySelector('.df-radial-center');
- if(stage.dataset.transition==='running')return;
+ if(stage.dataset.transition==='running'){
+  if(!(from===center&&dinoRadialMoves.get(stage)?.key==='closed'))return;
+  const opacity=getComputedStyle(opts).opacity,transform=getComputedStyle(opts).transform;
+  cancelDinoRadialMove(stage);dinoRadialWave(stage,'in');
+  dinoAnimate(opts,'radial-interrupt',[{opacity,transform},{opacity:1,transform:'none'}],{duration:145});
+  return;
+ }
  stage.dataset.page="0";
  const prevTint=dinoRadialTint[stage.dataset.level];
  const apply=()=>{
@@ -1701,8 +1827,10 @@ function dinoRadialMove(card,key,direction,from){
   stage.dataset.transition='';
   opts.inert=false;
   dinoRadialSet(card,key,direction,key==='closed'?prevTint:undefined,false);
-  if(key==='closed'||direction==='out')center.focus({preventScroll:true});
-  else (opts.querySelector('.df-radial-glass')||opts.querySelector('button')||center).focus({preventScroll:true});
+  if(restoreFocus){
+   if(key==='closed'||direction==='out')center.focus({preventScroll:true});
+   else (opts.querySelector('.df-radial-glass')||opts.querySelector('button')||center).focus({preventScroll:true});
+  }
  };
  if(dinoRadialReduce()||typeof center.animate!=='function'){
   stage.querySelectorAll('.df-radial-halo > i').forEach(ring=>ring.getAnimations?.().forEach(a=>a.cancel()));
@@ -1717,10 +1845,15 @@ function dinoRadialMove(card,key,direction,from){
  const exitTarget=opening?center:opts;
  const position=opening?'translate(-50%,-50%) ':'';
  const scale=direction==='out'?'1.065':opening?'.72':'.83';
- const leave=exitTarget.animate([{transform:position+'scale(1)',opacity:1},
-  {transform:position+'scale('+scale+')',opacity:0}],{duration:dinoRadialCrossingMs,easing:'cubic-bezier(.45,0,.7,1)',fill:'forwards'});
+ dinoSurfaceAnimations.get(exitTarget)?.cancel();
+ const initial={transform:position+'scale(1)',opacity:1};
+ const leave=exitTarget.animate([initial,{transform:position+'scale('+scale+')',opacity:0}],
+  {duration:dinoRadialCrossingMs,easing:'cubic-bezier(.45,0,.7,1)',fill:'forwards'});
+ const run={animation:leave,key};
+ dinoRadialMoves.set(stage,run);
  leave.onfinish=()=>{
-  apply();leave.cancel();
+  if(dinoRadialMoves.get(stage)!==run)return;
+  dinoRadialMoves.delete(stage);apply();leave.cancel();
   if(opening&&card.isConnected)center.animate([{scale:'.84',opacity:0},{scale:'1',opacity:1}],
    {duration:245,easing:'cubic-bezier(.15,.82,.22,1)'});
  };
@@ -1816,11 +1949,18 @@ function dinoRadialSave(choice,icon,override,button){
  });
 }
 
+document.addEventListener('click',event=>{
+ const card=document.querySelector('.df-radial-live:not([inert])');
+ if(card?.contains&&!card.contains(event.target)&&!event.target.closest?.('#modalMount'))dismissDinoRadial(card);
+});
 document.addEventListener('keydown',event=>{
  if(event.key!=='Escape')return;
- const card=event.target.closest?.('.df-radial-demo');if(!card)return;
- const level=card.querySelector('[data-radial-stage]').dataset.level;
- if(!level||level==='closed'||level==='confirm')return;event.preventDefault();event.stopImmediatePropagation();
+ const card=event.target.closest?.('.df-radial-live');if(!card)return;
+ const stage=card.querySelector('[data-radial-stage]'),level=stage.dataset.level;
+ if(!level||level==='confirm'||stage.dataset.saving)return;
+ if(level==='closed'&&!dinoRadialMoves.has(stage))return;
+ event.preventDefault();event.stopImmediatePropagation();
+ if(dinoRadialMoves.has(stage)||level==='root'){dismissDinoRadial(card);return;}
  dinoRadialMove(card,dinoRadialBack(level),'out');
 },true);
 
