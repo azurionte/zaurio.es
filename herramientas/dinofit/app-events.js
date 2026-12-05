@@ -387,8 +387,8 @@ function navigateDinoView(next){
  const commit=()=>{
   activeView=next;
   if(next!=='compra'&&location.hash==='#compra')history.replaceState(history.state,'',location.pathname+location.search);
-  if(next==='today')selectCalendarDay(isoToday());
-  else render();
+  // Keep the diary date on return; only the explicit Hoy action jumps to today.
+  if(next!=='today'||!refreshCalendarDay())render();
  };
  const root=document.documentElement;
  if(dinoViewMotion){
