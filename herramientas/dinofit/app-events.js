@@ -383,12 +383,7 @@ async function actionHandler(event){
    case 'diary-details':{
     const id=button.dataset.id;
     if(!['all','nutrition','Desayuno','Comida','Merienda','Cena'].includes(id))break;
-    const previous=diaryDetails;
-    diaryDetails=previous===id?null:id;
-    render(Boolean(diaryDetails)&&(!previous||(previous==='nutrition')!==(id==='nutrition')));
-    const trigger=$$('.diary-chart button[data-action="diary-details"]').find(el=>el.dataset.id===id);
-    if(diaryDetails)$('#diary-details-panel')?.focus({preventScroll:true});
-    else trigger?.focus({preventScroll:true});
+    setDiaryDetails(diaryDetails===id?null:id,{focusId:id});
     break;
    }
    case 'add-food':addQuickServing({recipe:RECIPES.find(x=>x.id===button.dataset.recipe),trigger:button});break;
@@ -454,13 +449,8 @@ function changeHandler(event){
 }
 function keyHandler(event){
  if(event.key==='Escape'&&!$('#modalMount').hidden){closeModal();return;}
- if(event.key==='Escape'&&$('#diary-details-panel:not([hidden])')){
-  event.preventDefault();
-  const id=diaryDetails;
-  diaryDetails=null;
-  render();
-  $$('.diary-chart button[data-action="diary-details"]').find(el=>el.dataset.id===id)?.focus({preventScroll:true});
-  return;
+ if(event.key==='Escape'&&diaryDetails&&$('#diary-details-panel:not([hidden])')){
+  event.preventDefault();setDiaryDetails(null);return;
  }
  if(drinkPour&&event.key==='Tab'){
   const controls=[...$('#modalMount').querySelectorAll('button')],first=controls[0],last=controls.at(-1);
@@ -490,7 +480,7 @@ async function boot(){
  document.addEventListener('click',actionHandler);
  document.addEventListener('click',event=>{
   if(!diaryDetails||event.target.closest('.diary-chart-grid,.df-radial-live,#modalMount,[data-action]'))return;
-  diaryDetails=null;render();
+  setDiaryDetails(null,{restoreFocus:false});
  });
  document.addEventListener('submit',formHandler);
  document.addEventListener('change',changeHandler);

@@ -726,7 +726,7 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .diary-chart-grid>#diary-details-panel:not([hidden]){
  position:absolute;z-index:2;top:100%;margin:0;padding:13px;
  width:calc((200% - var(--diary-gap))/3);border:0;box-shadow:none;background:transparent;
- border-radius:0;text-align:left;clip-path:inset(0 0 var(--diary-reveal,0%) 0);
+ border-radius:0;text-align:left;clip-path:inset(0 var(--diary-edge-right,0px) var(--diary-reveal,0%) var(--diary-edge-left,0px));
 }
 .diary-expand-left>#diary-details-panel{left:0}
 .diary-expand-right>#diary-details-panel{right:0}
