@@ -484,14 +484,16 @@ function focusDiaryTrigger(id){
 function animateDiarySurface(surface,to,done){
  if(surface.frame!==null)cancelAnimationFrame(surface.frame);
  surface.frame=null;
- const from=surface.progress;
- if(from===to||diaryPrefersStill()){surface.draw(to);done?.();return;}
- const start=performance.now(),duration=Math.max(80,(to===1?238:192)*Math.abs(to-from));
+ const from=surface.position;
+ if(from===to||diaryPrefersStill()){surface.position=to;surface.draw(to);done?.();return;}
+ // One timeline in both directions. Keep its uneased position when reversing.
+ const start=performance.now(),duration=220*Math.abs(to-from);
  const tick=now=>{
   if(diarySurface!==surface||!surface.grid.isConnected)return;
   const t=diaryPrefersStill()?1:Math.min(1,Math.max(0,(now-start)/duration));
-  const eased=to===1?1-(1-t)**3:t*t*(3-2*t);
-  surface.draw(from+(to-from)*eased);
+  const position=t===1?to:from+(to-from)*t;
+  surface.position=position;
+  surface.draw(position*position*(3-2*position));
   surface.frame=t<1?requestAnimationFrame(tick):null;
   if(t===1)done?.();
  };
@@ -515,7 +517,7 @@ function connectDiarySurface(animate=false){
    radius:parseFloat(getComputedStyle(card).borderTopLeftRadius)||14};
   svg.setAttribute('height',String(Math.ceil(b+p.height+2)));
  };
- const surface={grid,panel,detail:diaryDetails,progress:0,frame:null,closing:false,observer:null,draw(progress){
+ const surface={grid,panel,detail:diaryDetails,position:0,progress:0,frame:null,closing:false,observer:null,draw(progress){
   if(!grid.isConnected)return;
   surface.progress=progress;
   const {x,y,r,b,pl,pr,h,radius}=geometry;
@@ -528,7 +530,7 @@ function connectDiarySurface(animate=false){
   panel.style.setProperty('--diary-edge-right',Math.max(0,pr-right)+'px');
  }};
  diarySurface=surface;
- measure();surface.draw(animate&&!diaryPrefersStill()?0:1);
+ measure();surface.position=animate&&!diaryPrefersStill()?0:1;surface.draw(surface.position);
  grid.classList.add('diary-outline-ready');
  if(surface.progress<1)animateDiarySurface(surface,1);
  if(typeof ResizeObserver!=='undefined'){
@@ -710,29 +712,32 @@ function updateDinoHistory(range=false){
 const dinoReveals=new WeakMap();
 function dinoDisclosure(panel,open,key){
  if(!panel)return;
- if(typeof panel.animate!=='function'||matchMedia('(prefers-reduced-motion: reduce)').matches){
-  const previous=dinoReveals.get(panel);dinoReveals.delete(panel);previous?.animation?.cancel();
+ const previous=dinoReveals.get(panel);
+ if(typeof panel.animate!=='function'||matchMedia('(prefers-reduced-motion: reduce)').matches||document.visibilityState==='hidden'){
+  dinoReveals.delete(panel);previous?.animation?.cancel();
   panel.classList.remove('df-motion-reveal');panel.hidden=!open;panel.inert=!open;return;
  }
- const vertical=['paddingBlockStart','paddingBlockEnd','marginBlockStart','marginBlockEnd','borderBlockStartWidth','borderBlockEndWidth'];
- const zero={height:'0px',opacity:0,...Object.fromEntries(vertical.map(key=>[key,'0px']))};
- const measure=()=>{
-  const css=getComputedStyle(panel);
-  return {height:panel.getBoundingClientRect().height+'px',opacity:css.opacity,...Object.fromEntries(vertical.map(key=>[key,css[key]]))};
- };
- const from=panel.hidden?zero:measure();
  panel.hidden=false;panel.inert=!open;
- // Measure after cancelling the old keyframes, but before paint, so quick reversals retain their travel.
- dinoReveals.get(panel)?.animation?.cancel();
- const to=open?measure():zero,run={animation:null};
- dinoReveals.set(panel,run);
  panel.classList.add('df-motion-reveal');
- run.animation=dinoAnimate(panel,key,[from,to],{duration:Math.min(245,Math.max(145,Math.abs(parseFloat(to.height)-parseFloat(from.height))*1.5)),fill:'both'});
+ let animation=previous?.animation;
+ if(!animation){
+  const vertical=['paddingBlockStart','paddingBlockEnd','marginBlockStart','marginBlockEnd','borderBlockStartWidth','borderBlockEndWidth'];
+  const css=getComputedStyle(panel),height=panel.getBoundingClientRect().height;
+  const zero={height:'0px',opacity:0,...Object.fromEntries(vertical.map(key=>[key,'0px']))};
+  const full={height:height+'px',opacity:css.opacity,...Object.fromEntries(vertical.map(key=>[key,css[key]]))};
+  const duration=Math.min(245,Math.max(145,height*1.5));
+  animation=dinoAnimate(panel,key,[zero,full],{duration,easing:'cubic-bezier(.45,0,.55,1)',fill:'both'});
+  if(animation&&!open)animation.currentTime=duration;
+ }
+ const run={animation,open};
+ dinoReveals.set(panel,run);
  const finish=()=>{
   if(dinoReveals.get(panel)!==run)return;
-  dinoReveals.delete(panel);panel.hidden=!open;panel.classList.remove('df-motion-reveal');run.animation?.cancel();
+  dinoReveals.delete(panel);panel.hidden=!open;panel.classList.remove('df-motion-reveal');animation?.cancel();
  };
- if(run.animation)run.animation.finished.then(finish,finish);else finish();
+ if(!animation){finish();return;}
+ if(open!==(previous?.open??true))animation.reverse();
+ animation.finished.then(finish,finish);
 }
 function expandDinoHistory(control){
  const id=control.dataset.id,panel=$('#dfh-room-'+id);if(!panel)return;
