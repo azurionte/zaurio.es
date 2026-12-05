@@ -1200,8 +1200,9 @@ function closeShopDialog(dialog){
  const from={opacity:style.opacity,translate:style.translate,scale:style.scale};
  dinoShopClosing.add(dialog);
  dialog.dataset.dinoShopClosing='';
+ dialog.inert=true;
  const finish=()=>{
-  dinoShopClosing.delete(dialog);delete dialog.dataset.dinoShopClosing;
+  dinoShopClosing.delete(dialog);delete dialog.dataset.dinoShopClosing;dialog.inert=false;
   if(dialog.open)dialog.close();
  };
  const motion=dinoAnimate(dialog,'shop-close',[from,{opacity:0,translate:'0px 8px',scale:'.985'}],{duration:165,fill:'forwards'});
@@ -1532,6 +1533,7 @@ document.addEventListener('submit',e=>{
  const form=e.target;
  if(!form.matches('#compra-order,#compra-plan,.compra-override,#compra-catalog-manual'))return;
  e.preventDefault();e.stopImmediatePropagation();
+ if(form.closest('[data-dino-shop-closing]'))return;
  if(form.id==='compra-catalog-manual'){addManualCatalogProduct(form);return;}
  const data=Object.fromEntries(new FormData(form));
  if(form.id==='compra-order'){
