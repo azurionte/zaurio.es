@@ -1815,7 +1815,7 @@ function dinoRadialPour(stage){
  const p=dinoRadialPourParts(stage);
  if(!p)return '<p class="df-radial-empty">Ya no queda esta bebida.</p>';
  const ml=Number(stage.dataset.amount), canSave=pantry2HasStock([p.part]);
- const glass='<svg viewBox="0 0 48 64" aria-hidden="true"><path d="M5 8h38l-5 47a5 5 0 0 1-5 4H15a5 5 0 0 1-5-4Z" fill="#263e52" stroke="currentColor"/><path d="M8 28Q15 23 24 28T40 28l-3 26q0 3-4 3H15q-4 0-4-3Z" fill="#a96c49"/><ellipse cx="24" cy="8" rx="19" ry="5" fill="#324c61" stroke="currentColor"/></svg>';
+ const glass='<svg viewBox="0 0 48 64" aria-hidden="true"><path d="M5 8h38l-5 47a5 5 0 0 1-5 4H15a5 5 0 0 1-5-4Z" fill="#263e52" stroke="currentColor"/>'+dinoDrinkLiquidMarkup(ml,'radial')+'<ellipse cx="24" cy="8" rx="19" ry="5" fill="#324c61" stroke="currentColor"/></svg>';
  return '<div class="df-radial-pour"><strong>'+htmlSafe(p.choice.name)+'</strong><div><button type="button" data-radial-click="less" aria-label="Restar 50 ml" aria-disabled="'+(ml<=DRINK_STEP_ML)+'">−</button><button type="button" class="df-radial-glass" data-radial-click="save-pour" aria-label="Registrar '+ml+' ml" aria-disabled="'+!canSave+'">'+glass+'<b>'+ml+' ml</b></button><button type="button" data-radial-click="plus" aria-label="Añadir 50 ml" aria-disabled="'+!pantry2HasStock([drinkPart(p.f,ml+DRINK_STEP_ML)])+'">+</button></div><small>'+htmlSafe(canSave?'Pulsa el vaso para añadir':'Quedan '+Math.floor((pantry2Stock(p.f.id).qty+1e-9)/drinkStockUnitsPerMl(p.f))+' ml')+'</small></div>';
 }
 function dinoRadialOptions(stage,level){
@@ -1951,8 +1951,7 @@ document.addEventListener('click',event=>{
    less.setAttribute('aria-disabled',String(amount<=DRINK_STEP_ML));
    plus.setAttribute('aria-disabled',String(!pantry2HasStock([drinkPart(pour.f,amount+DRINK_STEP_ML)])));
    opts.querySelector('small').textContent=canSave?'Pulsa el vaso para añadir':'Quedan '+Math.floor((pantry2Stock(pour.f.id).qty+1e-9)/drinkStockUnitsPerMl(pour.f))+' ml';
-   const image=glass.querySelector('svg');
-   if(!dinoRadialReduce()&&image.animate)image.animate([{scale:'1'},{scale:'1.045'},{scale:'1'}],{duration:195,easing:'ease-out'});
+   setDinoDrinkLevel(glass,amount);
    if(button.getAttribute('aria-disabled')==='true')glass.focus({preventScroll:true});
    return;
   }

@@ -559,6 +559,9 @@ footer{font-size:10px;color:var(--subtle);text-align:right;margin-top:24px}
 .drink-glass:focus-visible,.drink-step:focus-visible{outline:2px solid #c8f5dc;outline-offset:3px}
 .drink-amount{position:absolute;inset:56% 0 auto;text-align:center;font-size:clamp(18px,5vw,24px);font-weight:780;line-height:1;color:#fff5e9;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #382015}
 .drink-summary{min-height:1.5em}
+@media(prefers-reduced-motion:no-preference){
+ [data-dino-liquid-depth]{transition:transform 220ms cubic-bezier(.22,.72,.24,1)}
+}
 
 /* DinoFit Compra. Keep the dashboard compact; detail belongs in the editor. */
 .compra-home{--compra-edge:#8cd6b437;--compra-panel:#12221e;--compra-green:#acdfbb;--compra-ink:#e7f2e9;max-width:1010px;margin-inline:auto}
