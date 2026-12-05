@@ -323,7 +323,7 @@ function pantry3Form(form){
   }
   const focused=document.activeElement,restore=dinoModalOpener?.dataset.id===id&&
    (focused===document.body||Boolean(focused?.closest?.('#modalMount')));
-  closeModal();changed(mode==='count'?'Inventario corregido.':'Compra incorporada a la despensa.');
+  closeModal();announceDinoStockChange(mode);
   if(activeView==='pantry'){
    const tile=[...document.querySelectorAll('#pantryCatalog [data-action="pantry3-open"]')].find(control=>control.dataset.id===id);
    if(restore)tile?.focus({preventScroll:true});

@@ -192,7 +192,27 @@ function makePart(id,qty){
  const size=qty*factor/100;
  return {foodId:id,qty,kcal:+(size*f.kcal).toFixed(2),min:+(size*f.min).toFixed(2),max:+(size*f.max).toFixed(2)};
 }
+let dinoStockNotice=null;
+function announceDinoStockChange(mode){
+ // The quantity is live locally; the notification is not a write receipt.
+ const epoch=authEpoch,owner=account?.id;
+ changed('Existencias actualizadas aquí. Pendiente de sincronizar.');
+ dinoStockNotice={mode,epoch,owner,token:toast.token};
+}
+function completeDinoStockNotice(){
+ const notice=dinoStockNotice;
+ if(!notice)return;
+ if(!account||notice.epoch!==authEpoch||notice.owner!==account.id||activeView!=='pantry'||notice.token!==toast.token){
+  dinoStockNotice=null;return;
+ }
+ if(saving||(!saveError&&!conflict&&dirty))return;
+ dinoStockNotice=null;
+ if(conflict)toast('No se guardó en la cuenta: otro dispositivo cambió los datos.');
+ else if(saveError)toast('No se guardó en la cuenta. Sigue pendiente de sincronizar.');
+ else toast(notice.mode==='count'?'Inventario guardado.':'Compra guardada en la despensa.');
+}
 function setSaveUI(){
+ completeDinoStockNotice();
  const el=$('#saveStatus');if(!el)return;
  const control=el.closest?.('button'),busy=saving||manualSyncBusy;
  const label=busy?'Sincronizando…':manualSyncSuccess?'Sincronizado':'Sincronizar';
