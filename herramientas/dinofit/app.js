@@ -54,7 +54,10 @@ const isNumber = x => typeof x === 'number' && Number.isFinite(x);
 const asNum = x => typeof x === 'string' ? Number(x.replace(',','.')) : Number(x);
 let db=null,account=null,state=null,revision=null,activeView='today',selectedDate=isoToday(),selectedMetric='bodyFat',chartZoom='full',vrMinutes=0;
 let purchaseWriteBusy=false;
-let manualSyncBusy=false,manualSyncSuccess=false,manualSyncTimer=null;
+let manualSyncBusy=false,manualSyncSuccess=false,manualSyncTimer=null,lastDinoSyncAt=0;
+const dinoSyncDay=new Intl.DateTimeFormat('sv-SE',{timeZone:DATE_ZONE,year:'numeric',month:'2-digit',day:'2-digit'});
+const dinoSyncTime=new Intl.DateTimeFormat('es-ES',{timeZone:DATE_ZONE,hour:'2-digit',minute:'2-digit'});
+const dinoSyncDate=new Intl.DateTimeFormat('es-ES',{timeZone:DATE_ZONE,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 let sidebarCollapsed=false;
 try{sidebarCollapsed=localStorage.getItem('dino-sidebar-collapsed')==='true'}catch{}
 let authEpoch=0,loadingUser=null,saveTimeout=null,savePromise=null,changeCount=0,dirty=false,saving=false,conflict=false,saveError='',openModalType='',formEntryId=null;
@@ -177,8 +180,19 @@ function setSaveUI(){
  const label=busy?'Sincronizando…':manualSyncSuccess?'Sincronizado':'Sincronizar';
  if(el.textContent!==label)el.textContent=label;
  if(!control)return;
+ const previous=control.dataset.syncState;
  control.dataset.syncState=busy?'busy':manualSyncSuccess?'success':conflict||saveError?'error':dirty?'pending':'idle';
  control.setAttribute('aria-busy',String(busy));
+ const detail=$('#syncDetail'),saved=Date.parse(state?.savedAt||'')||0;
+ const checked=lastDinoSyncAt&&lastDinoSyncAt>=saved,when=checked?lastDinoSyncAt:saved;
+ const sameDay=when&&dinoSyncDay.format(when)===dinoSyncDay.format();
+ const checkedLabel=checked?'Comprobado':'Guardado';
+ const hint=conflict||saveError?'Sincronización pendiente de revisar':dirty&&!busy?'Cambios pendientes':
+  when?checkedLabel+(sameDay?' a las '+dinoSyncTime.format(when):' el '+dinoSyncDate.format(when)):'';
+ if(detail&&detail.textContent!==hint)detail.textContent=hint;
+ if(previous!=='success'&&control.dataset.syncState==='success'&&typeof dinoAnimate==='function'){
+  dinoAnimate(control,'sync-complete',[{scale:.98},{scale:1.04,offset:.46},{scale:1}],{duration:275});
+ }
 }
 async function syncDinoAccount(){
  if(!state||!account||manualSyncBusy||purchaseWriteBusy)return false;
@@ -197,7 +211,7 @@ async function syncDinoAccount(){
    state=data.document;revision=data.revision;
    render();
   }
-  saveError='';manualSyncSuccess=true;
+  saveError='';lastDinoSyncAt=Date.now();manualSyncSuccess=true;
   manualSyncTimer=setTimeout(()=>{if(active()){manualSyncSuccess=false;setSaveUI();}},2400);
   return true;
  }catch(e){if(active()){saveError='No se pudo sincronizar.';toast(saveError);}return false;}
@@ -316,7 +330,7 @@ function saveMessage(text){
 }
 function resetSession(){
  authEpoch++;clearTimeout(saveTimeout);clearTimeout(manualSyncTimer);
- manualSyncBusy=false;manualSyncSuccess=false;
+ manualSyncBusy=false;manualSyncSuccess=false;lastDinoSyncAt=0;
  state=null;account=null;revision=null;loadingUser=null;
  dirty=false;saving=false;conflict=false;purchaseWriteBusy=false;saveError='';savePromise=null;changeCount=0;
  $('#privatePage').hidden=true;$('#authGate').hidden=false;

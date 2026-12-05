@@ -113,15 +113,41 @@ async function main(){
   await page.evaluate(()=>{delete document.startViewTransition;document.querySelector('.nav [data-view="today"]').click()});
   await page.waitForFunction(()=>!document.documentElement.dataset.dinoViewMotion);
   await page.evaluate(()=>{selectCalendarDay('2026-04-18')});
+  const motion=key=>page.evaluate(key=>document.getAnimations().some(a=>a.id==='dino-'+key),key);
+  const datePrev=page.getByRole('button',{name:'Día anterior'});
+  await datePrev.focus();await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#globalDate').inputValue(),'2026-04-17');
+  assert.equal(await page.locator(':focus').getAttribute('data-action'),'date-prev','date keyboard focus retained');
+  assert.ok(await motion('date-label')&&await motion('date-panel'),'manual day changes animate only their surfaces');
+  await page.evaluate(()=>selectCalendarDay('2026-04-18'));
+  assert.equal(await motion('date-panel'),false,'programmatic date refresh does not animate');
+  await page.locator('[data-action="weight-new"]').focus();await page.keyboard.press('Enter');
+  const fitModal=page.locator('#modalMount');
+  assert.ok(await motion('modal-open'),'measurement opens with a motion from its control');
+  await page.keyboard.press('Escape');
+  assert.ok(await motion('modal-close'),'escape reverses the measurement animation');
+  assert.equal(await page.locator('#modalMount .modal-backdrop').getAttribute('inert'),'','dismissed dialog is noninteractive during exit');
+  assert.equal(await page.locator(':focus').getAttribute('data-action'),'weight-new','dismissal returns focus');
+  await fitModal.waitFor({state:'hidden'});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.keyboard.press('Enter');
+  assert.equal(await motion('modal-open'),false,'reduced motion has no modal entrance');
+  await page.keyboard.press('Escape');
+  assert.equal(await fitModal.isVisible(),false,'reduced motion dismisses immediately');
+  await datePrev.focus();await page.keyboard.press('Enter');
+  assert.equal(await motion('date-label'),false,'reduced motion has no date travel');
+  await page.evaluate(()=>selectCalendarDay('2026-04-18'));
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.getByRole('button',{name:'Ocultar navegación'}).click();
   assert.ok(!(await page.locator('#dinoSidebar').isVisible()),'sidebar can be hidden');
   assert.equal(await page.getByRole('button',{name:'Mostrar navegación'}).getAttribute('aria-expanded'),'false');
   await page.getByRole('button',{name:'Mostrar navegación'}).click();
   assert.ok(await page.locator('#dinoSidebar').isVisible(),'sidebar can be restored');
   await page.evaluate(()=>{
-   window.restoreDinoFrom=db.from;
+   window.restoreDinoFrom=db.from;window.fixtureReads=0;
    revision=20;
    db.from=()=>({select:()=>({eq:()=>({maybeSingle:async()=>{
+    window.fixtureReads++;
     await new Promise(resolve=>setTimeout(resolve,240));
     return {data:{document:structuredClone(state),revision:21},error:null};
    }})})});
@@ -132,9 +158,13 @@ async function main(){
   assert.match(await sync.innerText(),/Sincronizando/);
   await page.waitForFunction(()=>document.querySelector('.dino-sync').dataset.syncState==='success');
   assert.equal(await sync.innerText(),'Sincronizado');
+  assert.ok(await motion('sync-complete'),'only a successful check earns the sync pulse');
+  assert.match(await page.locator('#syncDetail').innerText(),/Comprobado a las \d\d:\d\d/);
+  assert.equal(await page.evaluate(()=>window.fixtureReads),1,'visible sync feedback adds no API calls');
   assert.equal(await page.evaluate(()=>revision),21,'sync actually fetches the latest remote revision');
   await page.waitForFunction(()=>document.querySelector('.dino-sync').dataset.syncState==='idle');
   assert.equal(await sync.innerText(),'Sincronizar');
+  assert.match(await page.locator('#syncDetail').innerText(),/Comprobado a las/,'real last-checked time stays visible');
   await page.evaluate(()=>{db.from=window.restoreDinoFrom;delete window.restoreDinoFrom;});
   assert.ok(measured.charts>=1,'weight chart visible');
   assert.ok(measured.horizontalOverflow<=3,'weight horizontal overflow: '+JSON.stringify(measured));
@@ -193,6 +223,7 @@ async function main(){
   const weightTab=page.locator('#dashboard-tab-weight');
   await weightTab.focus();
   await page.keyboard.press('ArrowRight');
+  assert.ok(await motion('day-tab'),'switching dashboard tabs animates the panel');
   assert.equal(await page.locator(':focus').getAttribute('id'),'dashboard-tab-composition','arrow activates and retains keyboard focus');
   assert.equal(await page.locator('#dashboard-panel').getAttribute('aria-labelledby'),'dashboard-tab-composition');
   await page.keyboard.press('End');
@@ -205,6 +236,7 @@ async function main(){
   await page.keyboard.press('Home');
   assert.equal(await page.locator(':focus').getAttribute('id'),'dashboard-tab-weight');
   await page.locator('[data-action=forecast-mode][data-mode=active]').click();
+  assert.ok(await motion('chart-mode'),'switching a graph mode animates only the graph');
   assert.equal(await page.locator('[data-action=forecast-mode][data-mode=active]').getAttribute('aria-pressed'),'true');
   await page.locator('[data-action=dashboard-tab][data-tab=composition]').click();
   measured=await measure();
@@ -522,6 +554,18 @@ async function main(){
   // Despensa: single-tap stock tiles; no consumption buttons or ingredient shopping mistakes.
   await page.locator('button[data-view="pantry"]').click();
   await page.locator('#content').getByRole('heading',{name:/Despensa/,level:1}).waitFor();
+  await page.waitForFunction(()=>!document.documentElement.dataset.dinoViewMotion);
+  await page.locator('#pantry3-tab-consumables').focus();await page.keyboard.press('ArrowRight');
+  assert.ok(await motion('pantry-tab'),'pantry responds to keyboard and moves its panel');
+  assert.equal(await page.locator(':focus').getAttribute('id'),'pantry3-tab-raw');
+  assert.equal(await page.locator('#pantry3Panel').getAttribute('aria-labelledby'),'pantry3-tab-raw');
+  await page.keyboard.press('Home');
+  const pantrySearch=page.locator('[data-action="pantry3-search-toggle"]');
+  await pantrySearch.click();
+  assert.ok(await motion('pantry-search'),'pantry search opens with a local reveal');
+  assert.equal(await page.locator(':focus').getAttribute('id'),'pantrySearch');
+  await pantrySearch.click();
+  assert.equal(await pantrySearch.getAttribute('aria-expanded'),'false');
   assert.equal(await page.locator('[role="tab"]').count(),3,'exactly three exclusive tabs');
   assert.equal(await page.locator('[role="tabpanel"]').count(),1,'only one pantry panel');
   assert.ok(await page.locator('.pantry3-tile').count()>5,'compact inventory tiles');
@@ -660,6 +704,7 @@ async function main(){
   assert.ok(dimensions.width<=preserved.rect.width&&dimensions.height<=preserved.rect.height,'picker is no larger than the planner');
   assert.equal(await picker.getByRole('tab',{name:'Todos',exact:true}).getAttribute('aria-selected'),'true');
   await picker.getByRole('tab',{name:'Cereales verificados'}).click();
+  assert.ok(await motion('catalog-card'),'category changes animate the catalogue cards');
   assert.equal(await picker.locator('.compra-catalog-card').count(),1);
   assert.match(await picker.locator('.compra-catalog-price').innerText(),/2,99/);
   assert.match(await picker.locator('.compra-catalog-price').innerText(),/15\/04\/2026/);
@@ -674,6 +719,7 @@ async function main(){
   await picker.getByRole('tab',{name:'Sin clasificar'}).click();
   const search=picker.getByRole('searchbox',{name:'Buscar producto'});
   await search.fill('sin categoria');
+  assert.equal(await motion('catalog-card'),false,'typing a catalogue search does not replay the animation');
   assert.equal(await picker.locator('.compra-catalog-card').count(),1,'search matches diacritic differences within the category');
   await search.fill('');
   await picker.getByRole('tab',{name:'Sin clasificar'}).focus();
