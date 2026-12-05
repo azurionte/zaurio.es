@@ -680,6 +680,32 @@ async function main(){
   assert.equal(await page.locator(':focus').getAttribute('data-action'),'pantry3-search-toggle');
   assert.equal(await page.locator('#pantry3SearchPanel').evaluate(el=>el.inert),true);
   await page.locator('#pantry3SearchPanel').waitFor({state:'hidden'});
+  const matchedDisclosure=await page.evaluate(async()=>{
+   const control=document.querySelector('[data-action="pantry3-search-toggle"]');
+   const panel=document.querySelector('#pantry3SearchPanel');
+   const player=()=>panel.getAnimations().find(a=>a.id==='dino-pantry-search');
+   const height=()=>panel.getBoundingClientRect().height;
+   control.click();
+   const opening=player(),duration=opening.effect.getTiming().duration;
+   await opening.ready;opening.currentTime=duration*.5;
+   const midOpen=height(),startFrames=opening.effect.getKeyframes().map(f=>[f.height,f.opacity]);
+   control.click();
+   const closing=player();
+   const sameAnimation=closing===opening;
+   await closing.ready;closing.currentTime=duration*.5;
+   const midClose=height(),reversed=closing.playbackRate<0,closingInert=panel.inert;
+   control.click();const reopened=player();
+   await reopened.ready;reopened.finish();await reopened.finished;
+   return {sameAnimation,midOpen,midClose,reversed,closingInert,startFrames,
+     keptOpen:!panel.hidden&&!panel.inert&&control.getAttribute('aria-expanded')==='true'};
+  });
+  assert.equal(matchedDisclosure.sameAnimation,true,'close reverses same measured reveal');
+  assert.equal(matchedDisclosure.reversed,true);
+  assert.equal(matchedDisclosure.closingInert,true);
+  assert.ok(matchedDisclosure.midOpen>0&&Math.abs(matchedDisclosure.midOpen-matchedDisclosure.midClose)<1);
+  assert.equal(matchedDisclosure.keptOpen,true,'immediate reversal restores the same panel');
+  await pantrySearch.click();
+  await page.locator('#pantry3SearchPanel').waitFor({state:'hidden'});
   assert.equal(await page.locator('[role="tab"]').count(),3,'exactly three exclusive tabs');
   assert.equal(await page.locator('[role="tabpanel"]').count(),1,'only one pantry panel');
   assert.ok(await page.locator('.pantry3-tile').count()>5,'compact inventory tiles');
