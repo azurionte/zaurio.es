@@ -186,6 +186,29 @@ function drinkStockUnitsPerMl(f){
  return null;
 }
 function drinkPart(f,ml){return [f.id,Math.round(ml*drinkStockUnitsPerMl(f)*1e9)/1e9]}
+const DINO_DRINK_ART={
+ modal:{depth:92,inside:'M12 17h108l-13 129q-1 5-6 5H31q-5 0-6-5Z',
+  liquid:'<path d="M16 59c26-13 40 10 64 0 14-6 27-6 36-2l-9 89q-1 5-6 5H31q-5 0-6-5Z" fill="#844732"/>'+
+   '<path d="M16 59c26-13 40 10 64 0 14-6 27-6 36-2" fill="none" stroke="#f2b488" stroke-width="3"/>'},
+ radial:{depth:28,inside:'M6 9h36l-5 45q0 3-4 3H15q-4 0-4-3Z',
+  liquid:'<path d="M8 28Q15 23 24 28T40 28l-3 26q0 3-4 3H15q-4 0-4-3Z" fill="#a96c49"/>'}
+};
+function dinoDrinkLevelTransform(amount,depth){
+ // The drawn glass is a 250 ml reference, not a limit on the amount recorded.
+ const level=Math.min(1,Math.max(0,Number(amount)/DRINK_DEFAULT_ML||0));
+ return 'translateY('+Math.round((1-level)*depth*100)/100+'px)';
+}
+function dinoDrinkLiquidMarkup(amount,variant){
+ const art=DINO_DRINK_ART[variant],clip='dino-drink-clip-'+variant;
+ return '<defs><clipPath id="'+clip+'"><path d="'+art.inside+'"/></clipPath></defs>'+
+  '<g clip-path="url(#'+clip+')"><g data-dino-liquid-depth="'+art.depth+'" style="transform:'+dinoDrinkLevelTransform(amount,art.depth)+'">'+art.liquid+'</g></g>';
+}
+function setDinoDrinkLevel(glass,amount){
+ const liquid=glass?.querySelector?.('[data-dino-liquid-depth]');
+ if(!liquid)return;
+ const target=dinoDrinkLevelTransform(amount,Number(liquid.dataset.dinoLiquidDepth));
+ if(liquid.style.transform!==target)liquid.style.transform=target;
+}
 function openDrinkGlass(f,trigger,{recipe=null,date=selectedDate}={}){
  const amount=DRINK_DEFAULT_ML,foodId=f.id,title=recipe?.name||f.name;
  drinkPour={recipe,f,foodId,title,amount,date,trigger};
@@ -197,8 +220,7 @@ function openDrinkGlass(f,trigger,{recipe=null,date=selectedDate}={}){
   '<button type="button" id="drink-glass" class="drink-glass" data-action="drink-drink" aria-describedby="drink-help">'+
   '<svg viewBox="0 0 132 166" aria-hidden="true" focusable="false">'+
   '<path d="M9 16h114l-13 133a9 9 0 0 1-9 8H31a9 9 0 0 1-9-8Z" fill="#253d50" stroke="#cce7ec" stroke-width="3"/>'+
-  '<path d="M16 59c26-13 40 10 64 0 14-6 27-6 36-2l-9 89q-1 5-6 5H31q-5 0-6-5Z" fill="#844732"/>'+
-  '<path d="M16 59c26-13 40 10 64 0 14-6 27-6 36-2" fill="none" stroke="#f2b488" stroke-width="3"/>'+
+  dinoDrinkLiquidMarkup(amount,'modal')+
   '<path d="m23 30 4 20m8 89h62" fill="none" stroke="#d7edf2" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>'+
   '<ellipse cx="66" cy="15" rx="57" ry="8" fill="#253d50" stroke="#cce7ec" stroke-width="3"/></svg>'+
   '<span id="drink-amount" class="drink-amount">'+locale(amount)+' ml</span></button>'+
@@ -213,8 +235,10 @@ function updateDrinkGlass(){
  const approximate=f.unit==='g'&&!(Number.isFinite(f.gramsPerMl)&&f.gramsPerMl>0)||
   f.unit==='ud'&&!(Number(f.volumeMl??f.mlPerUnit)>1);
  $('#drink-amount').textContent=serving;
- $('#drink-glass').setAttribute('aria-label','Registrar '+serving+' de '+title);
- $('#drink-glass').setAttribute('aria-disabled',String(!canSave));
+ const glass=$('#drink-glass');
+ glass.setAttribute('aria-label','Registrar '+serving+' de '+title);
+ glass.setAttribute('aria-disabled',String(!canSave));
+ setDinoDrinkLevel(glass,amount);
  $('#drink-less').setAttribute('aria-disabled',String(amount<=DRINK_STEP_ML));
  $('#drink-more').setAttribute('aria-disabled',String(!pantry2HasStock([drinkPart(f,amount+DRINK_STEP_ML)])));
  $('#drink-summary').textContent=serving+' · '+locale(logTotal([makePart(...part)]))+' kcal'+
