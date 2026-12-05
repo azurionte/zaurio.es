@@ -670,7 +670,13 @@ function renderDinoContent(content,markup){
 function render(animateDiary=false){
  if(!state||!account)return;
  renderCalendar();setSaveUI();syncSidebarUI();
- for(const b of $$('button[data-view]'))b.classList.toggle('selected',b.dataset.view===activeView);
+ for(const b of $$('button[data-view]')){
+  const current=b.dataset.view===activeView;
+  b.classList.toggle('selected',current);
+  if(!b.closest('.nav'))continue;
+  if(current)b.setAttribute('aria-current','page');
+  else b.removeAttribute('aria-current');
+ }
  const content=$('#content');if(!content)return;
  // Updating the calendar or sync status must not destroy an open purchase draft.
  if(activeView==='compra'&&content.querySelector('#compra-dialog[open]'))return;

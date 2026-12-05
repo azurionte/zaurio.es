@@ -334,6 +334,54 @@ async function logout(){
  if(error){toast('No se pudo cerrar la sesión.');return;}
  resetSession();saveMessage('Sesión cerrada.');$('#googleLogin').hidden=false;
 }
+let dinoViewMotion;
+function navigateDinoView(next){
+ const order=['today','pantry','compra','history','settings'];
+ const previous=activeView,nextIndex=order.indexOf(next),currentIndex=order.indexOf(previous);
+ if(nextIndex<0)return;
+ const commit=()=>{
+  activeView=next;
+  if(next!=='compra'&&location.hash==='#compra')history.replaceState(history.state,'',location.pathname+location.search);
+  if(next==='today')selectCalendarDay(isoToday());
+  else render();
+ };
+ const root=document.documentElement;
+ if(dinoViewMotion){
+  // Never queue a second page behind a snapshot, or let its older callback win.
+  const interrupted=dinoViewMotion;
+  dinoViewMotion=null;
+  delete root.dataset.dinoViewMotion;
+  interrupted.transition?.skipTransition();
+  commit();
+  return;
+ }
+ if(next===activeView||currentIndex<0||document.visibilityState!=='visible'||
+    matchMedia('(prefers-reduced-motion: reduce)').matches||typeof document.startViewTransition!=='function'){
+  commit();
+  return;
+ }
+ const run={transition:null};
+ dinoViewMotion=run;
+ root.dataset.dinoViewMotion=nextIndex>currentIndex?'forward':'back';
+ try{
+  run.transition=document.startViewTransition(()=>{
+   if(dinoViewMotion===run&&activeView===previous)commit();
+  });
+ }catch{
+  dinoViewMotion=null;
+  delete root.dataset.dinoViewMotion;
+  commit();
+  return;
+ }
+ run.transition.ready.catch(()=>{}); // Skipping an in-flight transition rejects ready.
+ run.transition.updateCallbackDone.catch(error=>toast('No se completó: '+error.message));
+ const finish=()=>{
+  if(dinoViewMotion!==run)return;
+  dinoViewMotion=null;
+  delete root.dataset.dinoViewMotion;
+ };
+ run.transition.finished.then(finish,finish);
+}
 const DASHBOARD_TAB_ORDER=['weight','composition','goal','nutrition'];
 function selectDashboardTab(id){
  if(!DASHBOARD_TAB_ORDER.includes(id))return;
@@ -352,7 +400,7 @@ async function actionHandler(event){
  try{
   if(pantryAction(button))return;
   switch(action){
-   case 'view':activeView=button.dataset.view;if(activeView!=='compra'&&location.hash==='#compra')history.replaceState(history.state,'',location.pathname+location.search);if(activeView==='today')selectCalendarDay(isoToday());else render();break;
+   case 'view':navigateDinoView(button.dataset.view);break;
    case 'date-prev':selectCalendarDay(addDays(selectedDate,-1));break;
    case 'date-next':selectCalendarDay(addDays(selectedDate,1));break;
    case 'date-today':selectCalendarDay(isoToday());break;

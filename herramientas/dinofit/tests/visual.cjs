@@ -72,6 +72,47 @@ async function main(){
    assert.ok(header.fits&&header.inline,'date, sync and navigation fit on one row at '+w);
   }
   await page.setViewportSize({width,height});
+  const route=key=>page.locator('.nav button[data-view="'+key+'"]');
+  await page.evaluate(()=>{
+   window.routeHeader=document.querySelector('.topbar');
+   window.routeSidebar=document.querySelector('#dinoSidebar');
+  });
+  const direction=()=>page.evaluate(()=>document.documentElement.dataset.dinoViewMotion??null);
+  const waitRoute=async(expected,nav,heading)=>{
+   await page.waitForFunction(()=>document.getAnimations().some(a=>a.animationName==='dino-route-enter'));
+   assert.equal(await direction(),expected,'page transition follows the navigation order');
+   assert.equal(await route(nav).getAttribute('aria-current'),'page','current navigation link is announced');
+   assert.ok(await page.locator('#content').getByRole('heading',{name:heading,level:1}).isVisible());
+   assert.ok(await page.evaluate(()=>window.routeHeader===document.querySelector('.topbar')&&window.routeSidebar===document.querySelector('#dinoSidebar')),'navigation retains live header and sidebar nodes');
+   assert.ok(await page.evaluate(()=>getComputedStyle(document.documentElement).viewTransitionName==='none'),'the root is not captured');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+3),'page motion causes no horizontal overflow');
+   await page.waitForFunction(()=>!document.documentElement.dataset.dinoViewMotion);
+  };
+  await route('pantry').click();
+  await waitRoute('forward','pantry',/Despensa/);
+  await route('today').click();
+  await waitRoute('back','today','Mi día');
+  await page.evaluate(()=>{render()});
+  assert.equal(await direction(),null,'routine data render starts no page motion');
+  await page.evaluate(()=>{
+   document.querySelector('.nav [data-view="pantry"]').click();
+   document.querySelector('.nav [data-view="history"]').click();
+  });
+  assert.equal(await route('history').getAttribute('aria-current'),'page','latest rapid navigation wins before the first snapshot commits');
+  await page.waitForFunction(()=>!document.getAnimations().some(a=>a.animationName==='dino-route-enter'));
+  assert.equal(await route('history').getAttribute('aria-current'),'page','a skipped transition cannot override the latest selection');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await route('today').click();
+  assert.equal(await route('today').getAttribute('aria-current'),'page');
+  assert.equal(await direction(),null,'reduced motion navigates without a snapshot');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.evaluate(()=>{document.startViewTransition=undefined;});
+  await route('pantry').click();
+  assert.equal(await route('pantry').getAttribute('aria-current'),'page');
+  assert.equal(await direction(),null,'unsupported browsers navigate without motion');
+  await page.evaluate(()=>{delete document.startViewTransition;document.querySelector('.nav [data-view="today"]').click()});
+  await page.waitForFunction(()=>!document.documentElement.dataset.dinoViewMotion);
+  await page.evaluate(()=>{selectCalendarDay('2026-04-18')});
   await page.getByRole('button',{name:'Ocultar navegación'}).click();
   assert.ok(!(await page.locator('#dinoSidebar').isVisible()),'sidebar can be hidden');
   assert.equal(await page.getByRole('button',{name:'Mostrar navegación'}).getAttribute('aria-expanded'),'false');
@@ -480,7 +521,7 @@ async function main(){
 
   // Despensa: single-tap stock tiles; no consumption buttons or ingredient shopping mistakes.
   await page.locator('button[data-view="pantry"]').click();
-  assert.match(await page.locator('#content h1').innerText(),/Despensa/);
+  await page.locator('#content').getByRole('heading',{name:/Despensa/,level:1}).waitFor();
   assert.equal(await page.locator('[role="tab"]').count(),3,'exactly three exclusive tabs');
   assert.equal(await page.locator('[role="tabpanel"]').count(),1,'only one pantry panel');
   assert.ok(await page.locator('.pantry3-tile').count()>5,'compact inventory tiles');
