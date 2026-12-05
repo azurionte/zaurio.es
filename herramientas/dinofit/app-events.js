@@ -449,10 +449,11 @@ function selectDinoDate(date,trigger){
  dinoSlide($('#dashboard-panel'),'date-panel',direction*6,0,{duration:190});
 }
 function changeDinoChart(button,apply){
- const focus=button===document.activeElement;
+ const focus=button===document.activeElement,{action,mode,id}=button.dataset;
  apply();render();
- if(focus)$('#content [data-action="'+button.dataset.action+'"][data-mode="'+button.dataset.mode+'"]')?.focus({preventScroll:true});
- dinoAnimate($('#content .chart-svg'),'chart-mode',[{opacity:.55},{opacity:1}],{duration:235});
+ if(focus)$$('#content [data-action]').find(control=>control.dataset.action===action&&control.dataset.mode===mode&&control.dataset.id===id)?.focus({preventScroll:true});
+ dinoAnimate($('#content .chart-svg'),'chart-mode',[{opacity:.72,scale:'.985'},{opacity:1,scale:'1'}],{duration:230});
+ if(action.startsWith('composition-'))dinoSlide($('#content .composition-heading strong'),'chart-caption',0,5,{duration:190});
 }
 async function actionHandler(event){
  const button=event.target.closest('[data-action]');
@@ -474,9 +475,9 @@ async function actionHandler(event){
     case 'forecast-mode':
      if(['observed','active','both'].includes(button.dataset.mode)&&button.dataset.mode!==forecastMode)changeDinoChart(button,()=>{forecastMode=button.dataset.mode});
      break;
-    case 'composition-all':compositionFocus='all';render();break;
+    case 'composition-all':if(compositionFocus!=='all')changeDinoChart(button,()=>{compositionFocus='all'});break;
     case 'composition-metric':
-     compositionFocus=compositionFocus===button.dataset.id?'all':button.dataset.id;render();break;
+     changeDinoChart(button,()=>{compositionFocus=compositionFocus===button.dataset.id?'all':button.dataset.id});break;
     case 'chart-zoom':if(['short','full'].includes(button.dataset.mode)&&button.dataset.mode!==chartZoom)changeDinoChart(button,()=>{chartZoom=button.dataset.mode});break;
    case 'set-vr':vrMinutes=Number(button.dataset.minutes);render();break;
    case 'metric':selectedMetric=button.dataset.id;render();break;
