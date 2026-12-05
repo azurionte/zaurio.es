@@ -325,7 +325,7 @@ function pantry3Form(form){
    (focused===document.body||Boolean(focused?.closest?.('#modalMount')));
   closeModal();changed(mode==='count'?'Inventario corregido.':'Compra incorporada a la despensa.');
   if(activeView==='pantry'){
-   const tile=$('#pantryCatalog [data-action="pantry3-open"]').find(control=>control.dataset.id===id);
+   const tile=[...document.querySelectorAll('#pantryCatalog [data-action="pantry3-open"]')].find(control=>control.dataset.id===id);
    if(restore)tile?.focus({preventScroll:true});
    pantry3AmountMotion(tile?.querySelector('.pantry3-tile-quantity'),'pantry-stock-updated');
   }
