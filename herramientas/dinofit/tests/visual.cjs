@@ -353,6 +353,23 @@ async function main(){
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('button',{name:'Detalle nutricional'}).getAttribute('aria-expanded'),'false');
   assert.equal(await page.locator(':focus').getAttribute('data-id'),'nutrition');
+  await page.waitForFunction(()=>document.querySelector('#diary-details-panel').hidden);
+  await page.getByRole('button',{name:'Detalle nutricional'}).click();
+  await page.waitForFunction(()=>diarySurface?.progress===1);
+  const closing=await page.evaluate(()=>{
+   const panel=document.querySelector('#diary-details-panel'),button=document.querySelector('.diary-chart [data-id="nutrition"]');
+   window.previewDiaryPanel=panel;button.click();
+   return {closing:diarySurface?.closing,visible:!panel.hidden,inert:panel.inert,expanded:button.getAttribute('aria-expanded')};
+  });
+  assert.deepEqual(closing,{closing:true,visible:true,inert:true,expanded:'false'},'overlay starts closing but is already inaccessible');
+  assert.deepEqual(await summaryGeometry(),closedSummary,'closing does not disturb the widgets or radial');
+  await page.evaluate(()=>document.querySelector('.diary-chart [data-id="nutrition"]').click());
+  await page.waitForFunction(()=>diarySurface?.progress===1);
+  assert.ok(await page.evaluate(()=>window.previewDiaryPanel===document.querySelector('#diary-details-panel')),'a second tap reverses the existing overlay');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(()=>document.querySelector('.diary-chart [data-id="nutrition"]').click());
+  assert.equal(await page.locator('#diary-details-panel').isVisible(),false,'reduced motion closes immediately');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.getByRole('button',{name:'Ver diario completo'}).click();
   assert.ok(await page.locator('.diary-expand-right>#diary-details-panel').isVisible(),'diary opens from its right card');
   await assertConnected('right');

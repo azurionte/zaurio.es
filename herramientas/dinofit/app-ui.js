@@ -413,46 +413,97 @@ function diaryJoinedOutline(points,radius){
    'Q'+[x,y,x+(bx-x)*r/after,y+(by-y)*r/after].map(coord).join(' ');
  }).join(' ')+'Z';
 }
-let diarySurfaceObserver=null;
+let diarySurface=null;
+const diaryPrefersStill=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+function focusDiaryTrigger(id){
+ const buttons=$$('.diary-chart button[data-action="diary-details"]');
+ (buttons.find(el=>el.dataset.id===id)||buttons.find(el=>el.dataset.id==='all'))?.focus({preventScroll:true});
+}
+function animateDiarySurface(surface,to,done){
+ if(surface.frame!==null)cancelAnimationFrame(surface.frame);
+ surface.frame=null;
+ const from=surface.progress;
+ if(from===to||diaryPrefersStill()){surface.draw(to);done?.();return;}
+ const start=performance.now(),duration=Math.max(80,(to===1?238:192)*Math.abs(to-from));
+ const tick=now=>{
+  if(diarySurface!==surface||!surface.grid.isConnected)return;
+  const t=diaryPrefersStill()?1:Math.min(1,Math.max(0,(now-start)/duration));
+  const eased=to===1?1-(1-t)**3:t*t*(3-2*t);
+  surface.draw(from+(to-from)*eased);
+  surface.frame=t<1?requestAnimationFrame(tick):null;
+  if(t===1)done?.();
+ };
+ surface.frame=requestAnimationFrame(tick);
+}
 function connectDiarySurface(animate=false){
- diarySurfaceObserver?.disconnect();
+ if(diarySurface?.frame!=null)cancelAnimationFrame(diarySurface.frame);
+ diarySurface?.observer?.disconnect();
+ diarySurface=null;
  const grid=$('.diary-chart-grid'),card=grid?.querySelector('.diary-card-open');
  const panel=grid?.querySelector('#diary-details-panel:not([hidden])'),svg=grid?.querySelector('.diary-joined-outline');
  if(!card||!panel||!svg)return;
  const path=svg.querySelector('path');
- let start=null;
- const motion=animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- const draw=(progress=1)=>{
-  if(!grid.isConnected)return;
+ let geometry;
+ const measure=()=>{
   const g=grid.getBoundingClientRect(),a=card.getBoundingClientRect();
   const x=a.left-g.left,y=a.top-g.top,r=a.right-g.left,b=a.bottom-g.top;
   grid.style.setProperty('--diary-panel-top',b+'px');
   const p=panel.getBoundingClientRect();
-  const left=x+(p.left-g.left-x)*progress,right=r+(p.right-g.left-r)*progress;
-  const end=b+(p.height*progress),radius=parseFloat(getComputedStyle(card).borderTopLeftRadius)||14;
-  const points=progress===0?[[x,y],[r,y],[r,b],[x,b]]:
-   [[x,y],[r,y],[r,b],[right,b],[right,end],[left,end],[left,b],[x,b]];
+  geometry={x,y,r,b,pl:p.left-g.left,pr:p.right-g.left,h:p.height,
+   radius:parseFloat(getComputedStyle(card).borderTopLeftRadius)||14};
   svg.setAttribute('height',String(Math.ceil(b+p.height+2)));
-  path.setAttribute('d',diaryJoinedOutline(points,radius));
-  grid.classList.add('diary-outline-ready');
-  panel.style.setProperty('--diary-reveal',((1-progress)*100)+'%');
  };
- if(motion){
-  draw(0);
-  const tick=now=>{
-   if(!grid.isConnected)return;
-   start??=now;
-   const t=Math.min(1,(now-start)/210);
-   draw(1-(1-t)**3);
-   if(t<1)requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
- }else draw();
+ const surface={grid,panel,detail:diaryDetails,progress:0,frame:null,closing:false,observer:null,draw(progress){
+  if(!grid.isConnected)return;
+  surface.progress=progress;
+  const {x,y,r,b,pl,pr,h,radius}=geometry;
+  const left=x+(pl-x)*progress,right=r+(pr-r)*progress,end=b+h*progress;
+  const points=progress<.001?[[x,y],[r,y],[r,b],[x,b]]:
+   [[x,y],[r,y],[r,b],[right,b],[right,end],[left,end],[left,b],[x,b]];
+  path.setAttribute('d',diaryJoinedOutline(points,radius));
+  panel.style.setProperty('--diary-reveal',((1-progress)*100)+'%');
+  panel.style.setProperty('--diary-edge-left',Math.max(0,left-pl)+'px');
+  panel.style.setProperty('--diary-edge-right',Math.max(0,pr-right)+'px');
+ }};
+ diarySurface=surface;
+ measure();surface.draw(animate&&!diaryPrefersStill()?0:1);
+ grid.classList.add('diary-outline-ready');
+ if(surface.progress<1)animateDiarySurface(surface,1);
  if(typeof ResizeObserver!=='undefined'){
-  diarySurfaceObserver=new ResizeObserver(()=>{if(!motion||!grid.isConnected||start!==null&&performance.now()-start>=210)draw();});
-  diarySurfaceObserver.observe(grid);
-  diarySurfaceObserver.observe(panel);
+  surface.observer=new ResizeObserver(()=>{
+   if(diarySurface===surface&&grid.isConnected){measure();surface.draw(surface.progress);}
+  });
+  surface.observer.observe(grid);surface.observer.observe(panel);
  }
+}
+function setDiaryDetails(next,{focusId=next||diaryDetails,restoreFocus=true}={}){
+ const previous=diaryDetails,surface=diarySurface;
+ if(surface?.grid.isConnected&&!diaryPrefersStill()){
+  if(next===null&&previous&&!surface.closing){
+   diaryDetails=null;
+   surface.closing=true;surface.panel.inert=true;
+   surface.grid.querySelectorAll('[data-action="diary-details"][aria-expanded="true"]')
+    .forEach(el=>el.setAttribute('aria-expanded','false'));
+   if(restoreFocus)focusDiaryTrigger(focusId);
+   animateDiarySurface(surface,0,()=>{
+    if(diarySurface!==surface||diaryDetails!==null)return;
+    const restore=restoreFocus&&document.activeElement?.dataset.action==='diary-details';
+    render();if(restore)focusDiaryTrigger(focusId);
+   });
+   return;
+  }
+  if(next&&surface.closing&&next===surface.detail){
+   diaryDetails=next;
+   surface.closing=false;surface.panel.inert=false;
+   surface.grid.querySelectorAll('[data-action="diary-details"][aria-expanded]')
+    .forEach(el=>el.setAttribute('aria-expanded',String(el.dataset.id===next)));
+   surface.panel.focus({preventScroll:true});animateDiarySurface(surface,1);return;
+  }
+ }
+ diaryDetails=next;
+ render(Boolean(next)&&(!previous||(previous==='nutrition')!==(next==='nutrition')));
+ if(next)$('#diary-details-panel')?.focus({preventScroll:true});
+ else if(restoreFocus)focusDiaryTrigger(focusId);
 }
 function foodSummary(entries,complete){
  const total=entries.reduce((sum,l)=>sum+logTotal(l.parts||[]),0);
