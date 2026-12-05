@@ -92,6 +92,10 @@ async function main(){
   await waitRoute('forward','pantry',/Despensa/);
   await route('today').click();
   await waitRoute('back','today','Mi día');
+  assert.equal(await page.locator('#globalDate').inputValue(),'2026-04-18','returning from Despensa preserves the selected date');
+  await page.locator('[data-action="date-today"]').click();
+  assert.equal(await page.locator('#globalDate').inputValue(),await page.evaluate(()=>isoToday()),'Hoy still returns explicitly to today');
+  await page.evaluate(()=>selectCalendarDay('2026-04-18'));
   await page.evaluate(()=>{render()});
   assert.equal(await direction(),null,'routine data render starts no page motion');
   await page.evaluate(()=>{
@@ -105,6 +109,7 @@ async function main(){
   await route('today').click();
   assert.equal(await route('today').getAttribute('aria-current'),'page');
   assert.equal(await direction(),null,'reduced motion navigates without a snapshot');
+  assert.equal(await page.locator('#globalDate').inputValue(),'2026-04-18','reduced motion preserves the selected date too');
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(()=>{document.startViewTransition=undefined;});
   await route('pantry').click();
