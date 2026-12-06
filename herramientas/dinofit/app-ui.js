@@ -2043,7 +2043,11 @@ function dinoRadialSave(choice,icon,override,button){
 
 document.addEventListener('click',event=>{
  const card=document.querySelector('.df-radial-live:not([inert])');
- if(card?.contains&&!card.contains(event.target)&&!event.target.closest?.('#modalMount'))dismissDinoRadial(card);
+ // The Más handler may have replaced the clicked button already. The event's
+ // original path still tells us whether that tap started inside the menu.
+ if(!card||card.contains(event.target)||event.composedPath?.().includes(card)||
+   event.target.closest?.('#modalMount'))return;
+ dismissDinoRadial(card);
 });
 document.addEventListener('keydown',event=>{
  if(event.key!=='Escape')return;
