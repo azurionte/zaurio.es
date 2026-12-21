@@ -1916,7 +1916,7 @@ EMPLOYEES.forEach(e=>idDir.set(String(e.id||'').trim(), {name:e.name, manager:e.
       (rec.sick||[]).forEach(function(x){
         if(x.lts) return;
         var key=x.team+'|'+x.person+'|'+(x.id||'');
-        var arr=by.get(key)||[]; arr.push(fromYMD(k)); by.set(key,arr);
+        var arr=by.get(key)||[]; arr.push(parseISODateInput(k)); by.set(key,arr);
       });
     });
     var out=[];

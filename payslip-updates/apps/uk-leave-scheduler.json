@@ -1,7 +1,7 @@
 {
   "app": "uk-leave-scheduler",
-  "version": "2",
+  "version": "2.2.1",
   "entry": "uk-leave-scheduler.html",
-  "updatedAt": "2026-05-28T00:00:00Z",
-  "notes": "Adds the DBT-adapted UK Leave Scheduler mini-app under iHCM Specific tools."
+  "updatedAt": "2026-12-21T13:42:17.8698332Z",
+  "notes": "Updates the iHCM leave schedulers. NL: dated 2027 demo roster changes and local replacement details. UK: fixes schedule generation after setting the 2027 date range."
 }

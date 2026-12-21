@@ -1,0 +1,1557 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NL Leave Scheduler V3.2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#0e1117; --panel:#111827; --ink:#e6e8ef; --muted:#a7b0c0; --line:#1f2937;
+    --ok:#22c55e; --warn:#facc15; --bad:#ef4444;
+    --julia:#6ee7b7; --nienke:#93c5fd; --peter:#fca5a5; --sick:#fde68a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:#e6e8ef;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial,sans-serif;overflow-x:hidden}
+  header{padding:14px 16px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--panel),rgba(17,24,39,.92));position:sticky;top:0;z-index:10}
+  h1{margin:0;font-size:18px}
+  .sub{color:var(--muted);font-size:13px;margin-top:3px}
+
+  /* Wider sidebar */
+  main{display:grid;grid-template-columns:var(--config-panel-width, 640px) 12px minmax(420px,1fr);gap:8px;align-items:start;padding:16px;max-width:1560px;margin:0 auto}
+  .panel-splitter{align-self:stretch;min-height:520px;cursor:col-resize;position:relative;border-radius:999px;touch-action:none;outline:none}
+  .panel-splitter:before{content:"";position:absolute;top:12px;bottom:12px;left:50%;width:4px;transform:translateX(-50%);border-radius:999px;background:rgba(148,163,184,.28);transition:background .15s,width .15s}
+  .panel-splitter:hover:before,.panel-splitter:focus-visible:before,body.resizing-panels .panel-splitter:before{background:#60a5fa;width:6px}
+  .panel-splitter:after{content:"⋮";position:sticky;display:flex;align-items:center;justify-content:center;top:48%;margin-top:220px;width:12px;height:34px;color:#94a3b8;font-size:18px;font-weight:900;line-height:1}
+  body.resizing-panels{cursor:col-resize;user-select:none}
+  @media (max-width:900px){ main{grid-template-columns:1fr;gap:16px} .panel-splitter{display:none} }
+
+  /* Cards */
+  .card{border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,rgba(30,41,59,0.98),var(--panel) 90%);padding:0 0 10px;box-shadow:0 2px 16px 0 #0002;overflow:hidden;}
+  .card h2{margin:0;font-size:16.5px;letter-spacing:0.01em;color:#fff;font-weight:700;text-shadow:0 1px 2px #0004;padding:14px 16px;border-bottom:1px solid var(--line);}
+
+  /* Sidebar tabs */
+  .tabs{display:flex;gap:6px;padding:10px 10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;background:linear-gradient(180deg,rgba(30,41,59,.6),rgba(17,24,39,.4))}
+  .tab{padding:8px 10px;border:1px solid var(--line);border-bottom:none;border-radius:10px 10px 0 0;background:#0b1220;cursor:pointer;font-weight:600;color:#cbd5e1}
+  .tab.active{background:#172132;}
+  .tab-panels{padding:12px 14px;}
+  .panel{display:none}
+  .panel.show{display:block}
+
+  /* Forms */
+  .row{display:grid;gap:10px;grid-template-columns:1fr;}
+  .row.cols2{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:end;gap:14px;}
+  .row.cols3{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;}
+  .row.months{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));}
+  .row.weekdays{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+
+  label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#cbd5e1;font-weight:500;min-width:0}
+  .label-line{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0}
+  .label-line span, .label-line strong{white-space:nowrap}
+  input, select, button, textarea{background:#0b1220;border:1px solid var(--line);color:#e6e8ef;padding:9px 10px;border-radius:10px;transition:box-shadow .15s,border-color .15s;width:100%;min-width:0}
+  input:focus, select:focus, textarea:focus{outline:none;border-color:#60a5fa;box-shadow:0 0 0 2px #60a5fa44;}
+  input[type="checkbox"]{width:18px;height:18px;margin:0;vertical-align:middle;accent-color:#60a5fa;cursor:pointer;border-radius:6px;box-shadow:0 1px 2px #0002;width:auto;}
+  input[type=number]{-moz-appearance:textfield}
+  input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .small{font-size:12px;color:#9aa4b5}
+  .btn{cursor:pointer;width:auto}
+  .btn.primary{background:#1f2937;border-color:#334155}
+  .btn.run{background:#0b3b1a;border-color:#134e4a}
+  .btn.export{background:#1e2a44;border-color:#32456c}
+  .btn.icon{padding:6px 8px;font-size:12px}
+  .btn.round{width:38px;height:38px;border-radius:50%}
+  .btn:disabled{opacity:.6;cursor:not-allowed}
+  .btn-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .divider{height:1px;background:#1f2937;margin:10px 0}
+
+  /* info tooltip */
+  .info{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#23304a;color:#cbd5e1;font-size:11px;line-height:1;margin-left:2px;cursor:help;position:relative;flex:0 0 auto}
+  .info::before{content:"i";font-weight:700}
+  .info:hover::after,.info:focus::after{content:attr(data-tip);position:absolute;left:50%;bottom:140%;transform:translateX(-50%);background:#0b1220;border:1px solid var(--line);color:#e6e8ef;padding:8px 10px;border-radius:10px;box-shadow:0 8px 24px #0009;min-width:240px;max-width:74vw;z-index:80;white-space:normal}
+  .info:hover::before,.info:focus::before{content:"i"}
+
+  /* Check rows with right-aligned checkbox (name; info; checkbox) */
+  .checks{display:grid;grid-template-columns:1fr;gap:8px}
+  .checks .checkline{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0b1220;border:1px solid var(--line);padding:8px 10px;border-radius:10px}
+  .checks .checktext{display:inline-flex;align-items:center;gap:6px}
+  .checks input[type=checkbox]{margin-left:8px}
+
+  /* Table */
+  .table-wrap{ overflow-x:auto; max-width:100%; }
+  table{width:100%;border-collapse:separate;border-spacing:0 6px;min-width:760px;}
+  th,td{padding:8px 10px;text-align:left;vertical-align:middle;}
+  thead th{color:#cbd5e1;font-weight:600;border-bottom:1px solid var(--line)}
+  tbody tr{background:#0b1220}
+  tbody td{border-top:1px solid #101827;border-bottom:1px solid #101827}
+
+  .pill{display:inline-flex;gap:7px;align-items:center;padding:4px 12px 4px 6px;border:1.5px solid #23304a;border-radius:999px;background:linear-gradient(90deg,#1e293b 80%,#23304a 100%);min-height:28px;justify-content:flex-start;}
+  .pill input{width:auto}
+
+  .legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px}
+  .legend .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .dot.julia{background:var(--julia)} .dot.nienke{background:var(--nienke)} .dot.peter{background:var(--peter)} .dot.sick{background:var(--sick)}
+
+  /* Preview + controls */
+  .preview-controls{display:flex;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);flex-wrap:wrap;}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{background:#0b1220;border:none;padding:6px 10px;color:#cbd5e1;cursor:pointer}
+  .seg button.active{background:#172132}
+  .month-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line)}
+  .month-tab{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#0b1220;cursor:pointer}
+  .month-tab.active{background:#172132}
+
+  .dow{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;color:#cbd5e1aa;text-transform:uppercase;font-size:12px;letter-spacing:.06em;padding:8px 16px}
+  .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:8px 16px 16px}
+  .day{border:1px solid var(--line);background:#0b1220;border-radius:12px;min-height:120px;padding:8px;display:flex;flex-direction:column;gap:6px}
+  .date{display:flex;justify-content:space-between;color:#cbd5e1;font-size:12px}
+  .tags{display:flex;flex-wrap:wrap;gap:6px}
+  .tag{border-radius:999px;padding:4px 8px;font-size:12px;border:1px solid transparent;white-space:nowrap;cursor:pointer}
+  .tag.julia{background:rgba(110,231,183,.22);border-color:var(--julia)}
+  .tag.nienke{background:rgba(147,197,253,.22);border-color:var(--nienke)}
+  .tag.peter{background:rgba(252,165,165,.22);border-color:var(--peter)}
+  .tag.sick{background:rgba(253,230,138,.2);border-color:var(--sick);color:#111}
+
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .hint{color:#9aa4b5;font-size:12.5px;margin-top:4px;line-height:1.5;padding:0 16px}
+
+  /* Toasts */
+  .toasts{position:fixed;bottom:16px;right:16px;display:flex;flex-direction:column;gap:8px;z-index:50}
+  .toast{background:#0b1220;border:1px solid #34415a;color:#e6e8ef;padding:10px 12px;border-radius:10px;box-shadow:0 8px 24px #0009;max-width:360px;animation:pop .15s ease-out}
+  .toast.ok{border-color:#164e2e}
+  .toast.warn{border-color:#5a4a16}
+  .toast.bad{border-color:#6b1a1a}
+  @keyframes pop{from{transform:translateY(6px);opacity:.0}to{transform:translateY(0);opacity:1}}
+
+  /* Modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:60;}
+  .modal.show{display:flex}
+  .modal-card{width:min(620px,94vw);background:linear-gradient(180deg,rgba(30,41,59,.98),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px #0009}
+  .modal-card h3{margin:0 0 8px;font-size:16px}
+  .radio-row{display:grid;gap:8px;margin-top:8px}
+  .radio{display:flex;align-items:center;gap:8px}
+  .modal-actions{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+  .modal-actions .right{display:flex;gap:8px}
+
+  /* Floating scroll buttons */
+  .fabs{position:fixed;right:12px;bottom:80px;display:flex;flex-direction:column;gap:8px;z-index:55}
+  .fab{background:#1f2937;border:1px solid #334155;border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 20px #0008;color:#cbd5e1}
+  .fab:hover{filter:brightness(1.08)}
+
+
+  /* DBT / V2 shared scheduler UX */
+  body{background:#07111f;color:#e5edf8;min-height:100vh}
+  body.dbt-mini-app header{display:none}
+  body.dbt-mini-app main{padding-top:18px;max-width:1560px;margin:0 auto}
+  body.dbt-mini-app main:before{content:"NL Leave Scheduler";grid-column:1/-1;display:flex;align-items:center;min-height:44px;padding:0 2px;color:#fff;font-size:24px;font-weight:950}
+  .card{border-radius:8px;background:#0c1729;box-shadow:none}
+  .card h2{font-weight:900;text-shadow:none}
+  .tab{border-radius:8px 8px 0 0;font-weight:900;background:#071024}
+  .tab.active{background:#1d4ed8;color:#fff}.tab .stepno{opacity:.8;margin-right:6px}
+  .section-wrap{border:1px solid rgba(96,165,250,.38);border-radius:8px;padding:12px 14px;margin:12px 0;background:rgba(7,16,36,.34)}
+  input,select,textarea{border-color:rgba(148,163,184,.32);background:#071024;color:#f8fafc;border-radius:8px}
+  button,.btn{border-radius:999px;font-weight:900}
+  .btn.primary{background:#1d4ed8;border-color:#60a5fa;color:#fff}.btn.run{background:#15803d;border-color:#22c55e;color:#fff}.btn.export{background:#2563eb;border-color:#60a5fa;color:#fff}
+  .num-control{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:#071024;overflow:hidden;height:34px}
+  .num-control input{flex:1;height:100%;text-align:center;border:0;background:transparent;padding:0}.num-control button{flex:0 0 34px;height:100%;border:0;background:transparent;color:#9aa4b5;font-size:18px;padding:0}
+  .collapsible{display:none}.collapsible.show{display:block}
+  .health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;padding:10px 16px}
+  .health-item{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#071024}.health-item.ok{border-color:#14532d}.health-item.warn{border-color:#713f12}.health-item.bad{border-color:#7f1d1d}
+  .copy-table{width:100%;min-width:0;border-collapse:collapse;border-spacing:0}.copy-table th,.copy-table td{border-bottom:1px solid var(--line);padding:7px 9px}.copy-table tbody tr{background:transparent}
+  .copy-table-wrap{overflow:auto;max-height:280px;border:1px solid var(--line);border-radius:8px;background:#071024}
+  .toolbar-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.toolbar-row .spacer{flex:1}
+  .rotation-card{border:1px solid rgba(148,163,184,.22);border-radius:8px;padding:10px;margin-top:10px;background:#071024}
+  .rotation-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+  .rotation-preview{margin-top:10px;padding:10px;border-radius:8px;background:rgba(30,41,59,.48);border:1px solid var(--line);line-height:1.6}
+  .scenario-score{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:rgba(15,23,42,.35)}
+  .scenario-score strong{font-size:18px}
+  .scenario-score .ok{color:var(--ok)} .scenario-score .warn{color:var(--warn)} .scenario-score .bad{color:var(--bad)}
+  .day{border-color:rgba(148,163,184,.24);background:#071024;border-radius:8px}.tag{cursor:pointer}.tag:hover{filter:brightness(1.15)}
+  .preview-controls{background:#0c1729}.toast,.modal-card{background:#0c1729;box-shadow:none}
+
+</style>
+</head>
+<body class="dbt-mini-app">
+<header>
+  <h1>NL Leave Scheduler V3.2</h1>
+  <div class="sub">NL annual leave planning with configurable sickness/LTS, Dutch holiday realism, review checks and split import files.</div>
+</header>
+
+<main>
+  <section class="card" id="leftCard">
+    <div class="tabs" id="sidebarTabs">
+      <div class="tab active" data-tab="step1"><span class="stepno">1.</span> People &amp; period</div>
+      <div class="tab" data-tab="step2"><span class="stepno">2.</span> Sickness &amp; LTS</div>
+      <div class="tab" data-tab="step3"><span class="stepno">3.</span> Annual leave strategy</div>
+      <div class="tab" data-tab="step4"><span class="stepno">4.</span> Review &amp; export</div>
+    </div>
+    <div class="tab-panels">
+      <div class="panel show" id="tab-step1">
+        <h3 style="margin:8px 0 4px">Period</h3>
+        <div class="section-wrap">
+          <div class="row cols2"><label><div class="label-line"><span>Select year to schedule</span></div><select id="scheduleYear"></select></label><div class="btn-row" style="align-self:end"><button class="btn" id="toggleManualRange" type="button">Manual range selection</button></div></div>
+          <div id="manualRangeWrap" style="display:none;margin-top:8px"><div class="row cols2"><label><div class="label-line"><span>Start date</span></div><input type="date" id="start"></label><label><div class="label-line"><span>End date</span></div><input type="date" id="end"></label></div></div>
+        </div>
+        <h3 style="margin:16px 0 4px">Employees &amp; quotas</h3>
+        <div class="section-wrap">
+          <div id="demo2027Settings" hidden>
+  <h3>2027 demo roster</h3>
+  <p>Vera stays on Julia’s team through 30 June. Her replacement starts on 1 July. Rosanne and Nienke each have 20 days instead of 25.</p>
+  <div class="row cols3"><label>Replacement name <input id="demoSuccessorName" type="text" autocomplete="off"></label><label>Demo employee ID <input id="demoSuccessorId" type="text" autocomplete="off"></label><label>July–December leave days <input id="demoSuccessorDays" type="number" step="1" min="0" max="132"></label></div>
+  <p class="small">These details stay on this device. Leave them blank to preview with a placeholder. Enter all three and generate again before exporting July–December for iHCM. This preset only applies to the built-in demo roster.</p>
+</div>
+<div class="toolbar-row"><button class="btn primary" id="seedEmp" type="button">Load NL demo users</button><button class="btn" id="toggleManualEmp" type="button">Manual employee addition</button><button class="btn" id="loadEmpCsv" type="button">Load employees CSV</button><button class="btn" id="dlEmpTpl" type="button">Download template</button><span class="spacer"></span><button class="btn" id="clearEmp" type="button">Clear list</button></div>
+          <input type="file" id="empCsvFile" accept=".csv" style="display:none">
+          <div id="manualEmpWrap" style="display:none;margin-top:10px">
+            <div class="row cols3"><label><span>Employee name</span><input type="text" id="empName" placeholder="e.g., Noa Klaster"></label><label><span>Employee ID</span><input type="text" id="empId" placeholder="e.g., 34708-85"></label><label><span>Remaining days</span><input type="number" id="empDays" min="0" step="1"></label></div>
+            <div class="row cols2" style="margin-top:8px"><label><span>Manager</span><div class="row cols2"><select id="empMgr"></select><input id="otherMgr" placeholder="Type manager name" style="display:none"></div></label><div class="btn-row" style="align-items:flex-end"><button class="btn primary" id="addEmp" type="button">Add employee</button></div></div>
+          </div>
+          <div class="table-wrap" style="margin-top:10px"><table id="empTable"><thead><tr><th>Manager</th><th>Employee</th><th>ID</th><th>Days</th><th></th></tr></thead><tbody><tr><td colspan="5" class="small">No employees yet.</td></tr></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="panel" id="tab-step2">
+        <h3 style="margin:8px 0 4px">Monthly sickness</h3>
+        <div class="section-wrap">
+          <div class="row cols3">
+            <label><div class="label-line"><span>Generate sickness</span><input type="checkbox" id="sickEnabled" checked></div></label>
+            <label><span>Monthly sickness activity</span><select id="sickActivity"><option value="low">Low · 1–2 cases</option><option value="normal" selected>Normal · 2–3 cases</option><option value="high">High · 3–4 cases</option></select></label>
+            <label><span>Typical duration</span><select id="sickDuration"><option value="short">Short · 1–2 days</option><option value="mixed" selected>Mixed · 2–5 days</option><option value="longer">Longer · 4–7 days</option></select></label>
+          </div>
+          <div class="checks" style="margin-top:10px">
+            <div class="checkline"><span class="checktext">Avoid choosing the same people in consecutive months</span><input type="checkbox" id="sickAvoidRepeats" checked></div>
+          </div>
+          <div class="toolbar-row" style="margin-top:10px"><button class="btn" id="sickAdvBtn" type="button">Advanced sickness controls</button><span id="sickAdvState" class="small"></span></div>
+          <div class="hint" style="padding:8px 0 0">The generator always tries to keep sickness visible in every month while avoiding LTS and Annual Leave conflicts.</div>
+        </div>
+
+        <h3 style="margin:16px 0 4px">Long-term sickness rotations</h3>
+        <div class="section-wrap">
+          <div class="checks">
+            <div class="checkline"><span class="checktext">Generate the two rotating LTS scenarios</span><input type="checkbox" id="ltsRotationsEnabled" checked></div>
+          </div>
+          <div class="small" style="margin:8px 0 12px">Choose four distinct employees. The January pair alternates calendar years; the July pair alternates July → June cycles.</div>
+
+          <div class="rotation-card">
+            <div class="rotation-head"><strong>January rotation</strong><span class="small">Jan → Dec</span></div>
+            <div class="row cols2">
+              <label><span>Person A</span><select id="ltsJanA" class="lts-person"></select></label>
+              <label><span>Person B</span><select id="ltsJanB" class="lts-person"></select></label>
+            </div>
+            <div class="row cols2" style="margin-top:8px">
+              <label><span>Base year</span><input type="number" id="ltsJanBaseYear" min="2020" max="2100"></label>
+              <label><span>Active in base year</span><select id="ltsJanBaseActive"><option value="a">Person A</option><option value="b">Person B</option></select></label>
+            </div>
+          </div>
+
+          <div class="rotation-card">
+            <div class="rotation-head"><strong>July rotation</strong><span class="small">Jul → Jun</span></div>
+            <div class="row cols2">
+              <label><span>Person A</span><select id="ltsJulA" class="lts-person"></select></label>
+              <label><span>Person B</span><select id="ltsJulB" class="lts-person"></select></label>
+            </div>
+            <div class="row cols2" style="margin-top:8px">
+              <label><span>Cycle starts in July of</span><input type="number" id="ltsJulBaseYear" min="2020" max="2100"></label>
+              <label><span>Active from that July</span><select id="ltsJulBaseActive"><option value="a">Person A</option><option value="b">Person B</option></select></label>
+            </div>
+          </div>
+
+          <div class="toolbar-row" style="margin-top:10px"><button class="btn" id="autoAssignLts" type="button">Auto-assign 4 demo users</button></div>
+          <div id="ltsRotationPreview" class="rotation-preview"></div>
+        </div>
+
+        <h3 style="margin:16px 0 4px">Sickness table</h3>
+        <div class="section-wrap"><div class="toolbar-row" style="margin-bottom:8px"><span class="small">Copy/paste directly into Excel.</span><span class="spacer"></span><button class="btn" id="copySicknessBtn" type="button">Copy sickness table</button></div><div class="copy-table-wrap" id="sicknessTableWrap"></div></div>
+      </div>
+
+      <div class="panel" id="tab-step3">
+        <h3 style="margin:8px 0 4px">Scenario setup</h3>
+        <div class="section-wrap">
+          <div class="row cols2">
+            <label><span>Demo scenario richness</span><select id="scenarioRichness"><option value="simple">Simple</option><option value="rich" selected>Rich · recommended</option><option value="showcase">Showcase</option></select></label>
+            <label><span>Annual leave activity</span><select id="alActivity"><option value="conservative">Conservative</option><option value="balanced" selected>Balanced</option><option value="busy">Busy</option></select></label>
+          </div>
+          <div class="row cols2" style="margin-top:8px">
+            <label><span>Leave pattern</span><select id="leavePattern"><option value="natural" selected>Natural mix</option><option value="fullweeks">More full weeks</option><option value="longweekends">More long weekends</option><option value="short">More short absences</option></select></label>
+            <label><span>Seasonality</span><select id="seasonality"><option value="natural" selected>Natural</option><option value="strong">Strong summer / Christmas peaks</option></select></label>
+          </div>
+          <div class="hint" style="padding:8px 0 0">These controls change how the same finite leave quota is distributed. They never invent extra Annual Leave days.</div>
+        </div>
+
+        <h3 style="margin-top:16px">Staffing guardrail</h3>
+        <div class="section-wrap">
+          <div class="row cols2">
+            <label><span>Minimum team availability</span><select id="minTeamAvailability"><option value="50">50%</option><option value="60" selected>60%</option><option value="70">70%</option><option value="80">80%</option></select></label>
+            <div class="checks" style="align-self:end"><div class="checkline"><span class="checktext">Allow a 10% dip during intentionally busy weeks</span><input type="checkbox" id="allowBusyAvailabilityDip" checked></div></div>
+          </div>
+        </div>
+
+        <h3 style="margin-top:16px">Busy leave periods</h3>
+        <div class="section-wrap">
+          <div class="row cols2"><label><span>Select month</span><select id="moreMonth"></select></label><div><div class="label-line" style="margin-bottom:4px"><span>Select weeks</span></div><div id="moreWeekWrap" style="display:flex;gap:8px;flex-wrap:wrap"></div></div></div>
+          <div class="row cols2" style="margin-top:8px"><label><span>Activity in selected weeks</span><select id="moreIntensity"><option value="high" selected>High</option><option value="veryhigh">Very high</option></select></label><div class="toolbar-row" style="align-self:end"><button class="btn" id="clearBusyPeriods" type="button">Clear busy periods</button></div></div>
+          <div class="small" style="margin-top:6px">Use this to deliberately create stronger demo scenarios around specific weeks. Holiday opportunities and Christmas are still detected automatically.</div>
+        </div>
+
+        <div class="toolbar-row" style="margin-top:10px"><button class="btn" id="toggleAdvanced" type="button">Advanced settings</button></div>
+        <div id="advancedWrap" class="collapsible section-wrap">
+          <div class="checks"><div class="checkline"><span class="checktext">Use technical distribution overrides</span><input type="checkbox" id="useTechnicalOverrides"></div><div class="checkline"><span class="checktext">Avoid Dutch bank holidays entirely</span><input type="checkbox" id="avoidNLHolidays" checked></div></div>
+          <div class="row cols3" style="margin-top:8px"><label><span>Daily AL cap</span><input type="number" id="maxPerDay" min="2" max="20" value="6"></label><label><span>Distribution variety</span><input type="number" id="randomness" min="0" max="100" value="45"></label><label><span>Prefer Fri → Mon</span><select id="preferFriMon"><option value="on" selected>On</option><option value="off">Off</option></select></label></div>
+          <div class="row cols3" style="margin-top:8px"><label><span>Good Friday</span><select id="inclGoodFriday"><option value="off" selected>Off</option><option value="on">Treat as holiday</option></select></label><label><span>Liberation Day (May 5)</span><select id="liberationDayMode"><option value="off">Off</option><option value="every">Every year</option><option value="five" selected>Every 5th year</option></select></label><label><span>Boost around holidays</span><select id="boostAround"><option value="off">Off</option><option value="on" selected>On</option></select></label></div>
+          <div class="row cols3" style="margin-top:8px"><label><span>± days window</span><input type="number" id="boostWindow" min="1" max="5" value="2"></label><label><span>Boost weight</span><input type="number" id="boostWeight" min="1" max="8" value="3"></label><label><span>Prefer bridge days</span><select id="preferBridge"><option value="off">Off</option><option value="on" selected>On</option></select></label></div>
+          <div class="row cols3" style="margin-top:8px"><label><span>Bridge weight</span><input type="number" id="bridgeWeight" min="1" max="8" value="3"></label><label><span>Christmas start</span><input type="number" id="christmasStartDay" min="15" max="31" value="20"></label><label><span>New Year end</span><input type="number" id="newYearEndDay" min="1" max="15" value="5"></label></div>
+          <div class="row cols3" style="margin-top:8px"><label><span>Christmas preference</span><select id="christmasOn"><option value="off">Off</option><option value="on" selected>On</option></select></label><label><span>Christmas weight</span><input type="number" id="christmasWeight" min="1" max="8" value="4"></label><label><span>Reproducibility seed</span><input type="text" id="seed" placeholder="auto"></label></div>
+        </div>
+
+        <div class="toolbar-row" style="margin-top:10px"><button class="btn run" id="run" type="button">Generate schedule</button><button class="btn" id="reshuffle" type="button">Generate another variation</button></div>
+        <input type="hidden" id="baseIntensity" value="2"><input type="hidden" id="monthWeight" value="3"><input type="hidden" id="friMonBias" value="2"><input type="hidden" id="wMon" value="1"><input type="hidden" id="wTue" value="1"><input type="hidden" id="wWed" value="1"><input type="hidden" id="wThu" value="1"><input type="hidden" id="wFri" value="1"><input type="hidden" id="strategy" value="advanced"><input type="hidden" id="enforceTwoTeams"><input type="hidden" id="allowConsecutive">
+      </div>
+
+      <div class="panel" id="tab-step4">
+        <h3 style="margin:8px 0 4px">Schedule health</h3><div class="section-wrap" style="padding:0"><div id="scenarioReadiness" class="scenario-score"><strong>Not generated yet</strong><span class="small">Generate a schedule to validate the demo scenario.</span></div><div id="healthSummary" class="health-grid"></div><div class="toolbar-row" style="padding:0 16px 12px"><button class="btn" id="enforceWeeksBtn" type="button">Regenerate to resolve issues</button></div></div>
+        <h3 style="margin-top:16px">Export settings</h3>
+        <div class="section-wrap"><div class="row cols2"><label><span>AL Absence Code</span><input type="text" id="alCode" value="NLJV"></label><label><span>Hours per AL day</span><input type="number" id="hoursPerDay" min="1" value="8"></label></div><label><span>Start / End time</span><div class="row cols2"><input type="time" id="startTime" value="08:00"><input type="time" id="endTime" value="17:00"></div></label></div>
+        <h3 style="margin-top:16px">Import files</h3>
+        <div class="section-wrap"><div class="small" style="margin-bottom:8px">Use the split files when loading the demo environment: January–September and October–December.</div><div class="toolbar-row"><button class="btn export" id="exportJanSepBtn" type="button" disabled>Download Jan–Sep import file</button><button class="btn export" id="exportOctDecBtn" type="button" disabled>Download Oct–Dec import file</button><button class="btn" id="exportBtn" type="button" disabled>Download full-period file</button></div><div class="divider"></div><div class="toolbar-row"><input type="file" id="csvFile" accept=".csv" style="display:none"><button class="btn" id="importBtn" type="button">Load calendar CSV → Preview</button></div></div>
+        <h3 style="margin-top:16px">Sickness table for Excel</h3>
+        <div class="section-wrap"><div class="toolbar-row" style="margin-bottom:8px"><span class="small">Manager · Full name · Start date · End date</span><span class="spacer"></span><button class="btn" id="copySicknessBtn2" type="button">Copy table</button></div><div class="copy-table-wrap" id="sicknessTableWrap2"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="panelSplitter" class="panel-splitter" role="separator" aria-orientation="vertical" aria-label="Resize configuration and calendar panels" tabindex="0" title="Drag to resize panels · Double-click to reset"></div>
+
+  <section class="card">
+    <h2>Review calendar</h2>
+    <div class="legend" id="legend"><span class="dot julia"></span> Julia <span class="dot nienke"></span> Nienke <span class="dot peter"></span> Peter <span class="dot sick"></span> Sick / LTS</div>
+    <div class="preview-controls"><div class="seg" id="viewMode"><button data-mode="full" class="active">Full range</button><button data-mode="tabs">Months</button></div><div id="monthNav" style="display:none"></div><div style="flex:1"></div><div id="status" class="small"></div></div>
+    <div id="availabilitySummary" class="small" style="padding:0 16px"></div>
+    <div id="calWrap" class="small" style="padding:16px;color:#94a3b8">No calendar yet. Load people and generate a schedule.</div>
+  </section>
+</main>
+
+<!-- Floating scroll buttons -->
+<div class="fabs">
+  <div class="fab" id="toTop" title="Scroll to top">↑</div>
+  <div class="fab" id="toBottom" title="Scroll to bottom">↓</div>
+</div>
+
+<!-- Toasts -->
+<div class="toasts" id="toasts"></div>
+
+<!-- LTS modal -->
+<div class="modal" id="ltsModal" aria-hidden="true">
+  <div class="modal-card">
+    <h3 id="ltsTitle">Long-term sickness period</h3>
+    <div class="radio-row">
+      <div class="btn-row" style="flex-wrap:wrap">
+        <button class="btn icon" data-lts-preset="cal">Calendar year</button>
+        <button class="btn icon" data-lts-preset="juljun">Jul → Jun</button>
+        <button class="btn icon" data-lts-preset="qtr">This quarter</button>
+        <button class="btn icon" data-lts-preset="clear" style="margin-left:auto;background:#3a1620;border-color:#5b2130">Clear LTS</button>
+      </div>
+      <div class="row cols3" style="margin-top:6px">
+        <label>From <input type="date" id="ltsFrom"></label>
+        <label>To <input type="date" id="ltsTo"></label>
+        <label>Base year <input type="number" id="ltsBaseYear" min="2000" max="2100"></label>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <div class="small" id="ltsHint" style="opacity:.9">Pick a preset or set custom dates.</div>
+      <div class="right">
+        <button class="btn" id="ltsCancel" type="button">Cancel</button>
+        <button class="btn primary" id="ltsApply" type="button">Apply</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="modal" id="sickAdvancedModal" aria-hidden="true"><div class="modal-card"><h3>Sickness advanced controls</h3><div class="row cols2"><label>Minimum cases per month<input type="number" id="sickMinCases" min="1" max="10" value="2"></label><label>Maximum cases per month<input type="number" id="sickMaxCases" min="1" max="10" value="3"></label></div><div class="row cols2" style="margin-top:8px"><label>Minimum duration (business days)<input type="number" id="sickMinLen" min="1" max="20" value="2"></label><label>Maximum duration (business days)<input type="number" id="sickMaxLen" min="1" max="30" value="5"></label></div><div class="modal-actions"><span class="small">These values override the simple sickness controls until reset.</span><div class="right"><button class="btn" id="sickAdvReset" type="button">Use scenario defaults</button><button class="btn" id="sickAdvCancel" type="button">Cancel</button><button class="btn primary" id="sickAdvSave" type="button">Save override</button></div></div></div></div>
+
+<script>
+(function(){
+  /* ========= Toasts ========= */
+  function toast(msg, type){
+    var box=document.getElementById('toasts');
+    var el=document.createElement('div');
+    el.className='toast'+(type?(' '+type):'');
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(()=>{ el.style.opacity='0'; el.style.transform='translateY(6px)'; }, 3000);
+    setTimeout(()=>{ el.remove(); }, 3600);
+  }
+
+  /* ========= Constants ========= */
+  var TEAM_CLASS = {'Julia Block':'julia','Nienke Burghout':'nienke','Peter Derks':'peter'};
+  var MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var ORDER_TEAMS = ['Julia Block','Nienke Burghout','Peter Derks'];
+
+  var DEFAULT_LIST = [
+    {manager:'Julia Block',   name:'Nienke Burghout',  days:15, id:'34708-14'},
+    {manager:'Julia Block',   name:'Bart Derickssen',  days:17, id:'34709-4'},
+    {manager:'Julia Block',   name:'Martine Kosters',  days:24, id:'34708-9'},
+    {manager:'Julia Block',   name:'Robbert Verhagen', days:20, id:'34709-2'},
+    {manager:'Julia Block',   name:'Tom de Graaf',     days:23, id:'34708-524'},
+    {manager:'Julia Block',   name:'Vera Buddingh',    days:22, id:'34709-3'},
+    {manager:'Nienke Burghout', name:'Chantal Nieuwlaat',  days:14, id:'34708-525'},
+    {manager:'Nienke Burghout', name:'Charissa Jonhnson',  days:20, id:'34708-413'},
+    {manager:'Nienke Burghout', name:'Christina Wong',     days:15, id:'34708-410'},
+    {manager:'Nienke Burghout', name:'Emma Jansen',        days:0,  id:'34708-509'},
+    {manager:'Nienke Burghout', name:'Gregory Winter',     days:18, id:'34708-11'},
+    {manager:'Nienke Burghout', name:'Harm Mulder',        days:14, id:'34708-106'},
+    {manager:'Nienke Burghout', name:'Ilias Nort',         days:14, id:'34708-105'},
+    {manager:'Nienke Burghout', name:'Jack de Ridder',     days:15, id:'34708-414'},
+    {manager:'Nienke Burghout', name:'Laura Steenbergen',  days:15, id:'34708-194'},
+    {manager:'Nienke Burghout', name:'Noa Klaster',        days:28, id:'34708-85'},
+    {manager:'Nienke Burghout', name:'Sander Keemskerk',   days:14, id:'34708-518'},
+    {manager:'Peter Derks', name:'Alexandra Swijgels', days:15, id:'34708-19'},
+    {manager:'Peter Derks', name:'Kim Celestijn',      days:14, id:'34708-89'},
+    {manager:'Peter Derks', name:'Laurence Nageldjik', days:14, id:'34709-5'},
+    {manager:'Peter Derks', name:'Samuel Kalloe',      days:15, id:'34708-87'},
+    {manager:'Peter Derks', name:'Robin Vermeulen',    days:13, id:'34708-86'},
+    {manager:'Peter Derks', name:'Sara Kramer',        days:20, id:'34708-667'},
+    {manager:'Peter Derks', name:'Slik Stokkers',      days:14, id:'34708-22'},
+    {manager:'Peter Derks', name:'Rosanne de Wit',     days:14, id:'34708-12'},
+    {manager:'Peter Derks', name:'Arnoold Pompen',     days:16, id:'34708-77'}
+  ].map(function(e){ e.lts=false; e.ltsFrom=null; e.ltsTo=null; return e; });
+
+  var NEW_BALANCES = {
+    '34708-14':25,'34709-4':25,'34708-9':25,'34709-2':25,'34708-524':25,'34709-3':25,
+    '34708-525':25,'34708-413':25,'34708-410':25,'34708-509':25,'34708-11':25,'34708-106':25,
+    '34708-105':25,'34708-414':25,'34708-194':25,'34708-85':25,'34708-518':25,
+    '34708-19':25,'34708-89':25,'34709-5':25,'34708-87':25,'34708-86':25,'34708-667':25,
+    '34708-22':25,'34708-12':25,'34708-77':25
+  };
+
+  /* ========= State ========= */
+  var EMPLOYEES = [];
+  var SCHEDULE = new Map(); // ymd -> { AL:[{team,person,id}], sick:[{team,person,id,lts?:true}] }
+  var VIEW_MODE = 'full';
+  var VIEW_MONTH = null; // Date of first of month when in tabs mode
+  var LTS_TARGET = null;
+
+  /* ========= Utils ========= */
+  function pad(n){ return (n<10?'0':'')+n; }
+  function ymd(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function dmy(d){ return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear(); }
+  function parseDMY(s){ var p=(s||'').split('/'); if(p.length!==3) return new Date('invalid'); return new Date(+p[2], +p[1]-1, +p[0]); }
+  function parseISODateInput(s){ if(!s) return new Date('invalid'); var p=s.split('-').map(Number); return new Date(p[0], p[1]-1, p[2]); }
+  function isBiz(d){ var g=d.getDay(); return g>=1 && g<=5; }
+  function isWeekend(d){ var g=d.getDay(); return g===0 || g===6; }
+  function addDays(d,n){ var x=new Date(d); x.setDate(x.getDate()+n); return x; }
+  function mondayOf(d){ var x=new Date(d); var wd=(x.getDay()+6)%7; x.setDate(x.getDate()-wd); return x; }
+  function sundayOf(d){ return addDays(mondayOf(d),6); }
+  function buildDays(start,end){ var out=[], t=new Date(start); while(t<=end){ if(isBiz(t)) out.push(new Date(t)); t=addDays(t,1);} return out; }
+  function buildWeeks(start,end){ var weeks=[], cur=mondayOf(start); while(cur<=end){ weeks.push([new Date(cur), sundayOf(cur)]); cur=addDays(cur,7);} return weeks; }
+  function ensureDay(k){ if(!SCHEDULE.has(k)) SCHEDULE.set(k,{AL:[],sick:[]}); return SCHEDULE.get(k); }
+  function nextBusinessDay(d){ var x=addDays(d,1); while(isWeekend(x)) x=addDays(x,1); return x; }
+  function teamLimit(activeCount){ if(activeCount<=0) return 0; if(activeCount===1) return 1; var lim=Math.floor(activeCount*0.8); return Math.max(1,lim); }
+  function fromYMD(k){ var p=k.split('-').map(Number); return new Date(p[0],p[1]-1,p[2]); }
+
+  /* ID directory + Note metadata */
+  function buildIdDirectory(){
+    var map=new Map();
+    DEFAULT_LIST.forEach(function(d){ var id=String(d.id||'').trim(); if(id) map.set(id,{name:d.name, manager:d.manager}); });
+    EMPLOYEES.forEach(function(e){ var id=String(e.id||'').trim(); if(id) map.set(id,{name:e.name, manager:e.manager}); });
+    return map;
+  }
+  function parseNoteMeta(note){
+    var out={}; if(!note) return out;
+    var mEmp=note.match(/(?:EMP|NAME)\s*[:=]\s*([^;|]+)/i);
+    var mMgr=note.match(/(?:MGR|MANAGER)\s*[:=]\s*([^;|]+)/i);
+    if(mEmp) out.name=mEmp[1].trim();
+    if(mMgr) out.manager=mMgr[1].trim();
+    return out;
+  }
+
+  /* ========= NL Holidays ========= */
+  function easterSunday(y){
+    var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3);
+    var h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+    var month=Math.floor((h+l-7*m+114)/31), day=((h+l-7*m+114)%31)+1; return new Date(y,month-1,day);
+  }
+  function addHoliday(set, d){ if(!isNaN(d)) set.add(ymd(d)); }
+  function nlHolidaysForYear(y, opts){
+    var s=new Set();
+    addHoliday(s, new Date(y,0,1)); // New Year
+    var kd = new Date(y,3,27); if(kd.getDay()===0) kd=new Date(y,3,26); addHoliday(s,kd); // King's Day
+    addHoliday(s, new Date(y,11,25)); addHoliday(s, new Date(y,11,26)); // Xmas
+    var es=easterSunday(y); if(opts.goodFriday) addHoliday(s, addDays(es,-2));
+    addHoliday(s, addDays(es,1)); addHoliday(s, addDays(es,39)); addHoliday(s, addDays(es,50)); // Easter Mon, Ascension, Whit Mon
+    if(opts.liberation==='every' || (opts.liberation==='five' && y%5===0)) addHoliday(s, new Date(y,4,5));
+    return s;
+  }
+  function mergeHolidaySets(years, opts){ var out=new Set(); years.forEach(y=>nlHolidaysForYear(y,opts).forEach(k=>out.add(k))); return out; }
+  function computeHolidayAdjacency(holidaysSet, windowDays){
+    var boost=new Set(); holidaysSet.forEach(function(k){
+      var d=fromYMD(k);
+      for(var i=-windowDays;i<=windowDays;i++){
+        if(i===0) continue; var t=addDays(d,i);
+        if(isBiz(t) && !holidaysSet.has(ymd(t))) boost.add(ymd(t));
+      }
+    }); return boost;
+  }
+  function isBridgeDay(d, hol){ if(!isBiz(d)) return false; var prev=addDays(d,-1), next=addDays(d,1); var ph=hol.has(ymd(prev)), nh=hol.has(ymd(next)); var pw=isWeekend(prev), nw=isWeekend(next); return (ph&&(nw||nh)) || (nh&&(pw||ph)); }
+  function inChristmasWindow(d, sDec, eJan){ var m=d.getMonth(), day=d.getDate(); return (m===11 && day>=sDec) || (m===0 && day<=eJan); }
+
+  /* ========= Sidebar tabs ========= */
+  function switchTab(id){
+    document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.getAttribute('data-tab')===id));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('show', p.id==='tab-'+id));
+  }
+  document.getElementById('sidebarTabs').addEventListener('click', function(e){
+    var el=e.target.closest('.tab'); if(!el) return; switchTab(el.getAttribute('data-tab'));
+  });
+
+  /* ========= Employees table ========= */
+  function renderEmpTable(){
+    var empBody=document.querySelector('#empTable tbody'); if(!empBody) return; empBody.innerHTML='';
+    if(!EMPLOYEES.length){ empBody.innerHTML='<tr><td colspan="5" class="small">No employees yet. Click “Load NL demo users” or add/import employees.</td></tr>'; renderLtsConfigList(); return; }
+    EMPLOYEES.forEach(function(e,i){
+      var tr=document.createElement('tr');
+      tr.innerHTML='<td>'+escapeHtml(e.manager)+'</td><td>'+escapeHtml(e.name)+(e.activeThrough?' <small>through 30 June</small>':e.demoSuccessor?' <small>from 1 July</small>':'')+'</td><td>'+escapeHtml(e.id||'')+'</td><td><input type="number" min="0" step="1" class="days-input" '+(e.demoSuccessor?'readonly ':'')+'data-i="'+i+'" value="'+(e.days||0)+'" style="width:92px"></td><td><button class="btn" type="button" data-remove="'+i+'">Remove</button></td>';
+      empBody.appendChild(tr);
+    });
+    rebuildManagerSelects(); renderLtsConfigList(); renderLegendV2();
+  }
+  function escapeHtml(v){ return String(v==null?'':v).replace(/[&<>\"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c];}); }
+  function teamColor(name){ var h=0,s=String(name||'Team'); for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))%360; return 'hsl('+h+' 72% 68%)'; }
+  function renderLegendV2(){ var box=document.getElementById('legend'); if(!box)return; var teams=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager}).filter(Boolean))); box.innerHTML=teams.map(function(t){var c=TEAM_CLASS[t],dot=c?'<span class="dot '+c+'"></span>':'<span class="dot" style="background:'+teamColor(t)+'"></span>';return dot+' '+escapeHtml(t);}).join(' &nbsp; ')+' &nbsp; <span class="dot sick"></span> Sick / LTS'; }
+  function rebuildManagerSelects(){
+    var sel=document.getElementById('empMgr'); if(!sel) return; var current=sel.value;
+    var mgrs=[]; DEFAULT_LIST.concat(EMPLOYEES).forEach(function(e){ if(e.manager && mgrs.indexOf(e.manager)<0) mgrs.push(e.manager); });
+    sel.innerHTML=mgrs.map(function(m){return '<option>'+escapeHtml(m)+'</option>';}).join('')+'<option value="__OTHER__">Other…</option>';
+    if(current && mgrs.indexOf(current)>=0) sel.value=current;
+  }
+  function employeeRef(e){ return e ? (e.id ? ('id:'+e.id) : ('name:'+e.name)) : ''; }
+  function employeeByRef(ref){
+    if(!ref) return null;
+    if(ref.indexOf('id:')===0){ var id=ref.slice(3); return EMPLOYEES.find(function(e){return String(e.id||'')===id;})||null; }
+    if(ref.indexOf('name:')===0){ var name=ref.slice(5); return EMPLOYEES.find(function(e){return e.name===name;})||null; }
+    return null;
+  }
+  function currentScheduleYear(){ return Number((document.getElementById('scheduleYear')||{}).value)||new Date().getFullYear(); }
+  function ensureLtsRotationState(){
+    if(!window.LTS_ROTATIONS){
+      var y=currentScheduleYear();
+      window.LTS_ROTATIONS={enabled:true,jan:{a:'',b:'',baseYear:y,baseActive:'a'},jul:{a:'',b:'',baseYear:y,baseActive:'a'}};
+    }
+    return window.LTS_ROTATIONS;
+  }
+  function rotationRefForCycle(rot,cycleYear){
+    var diff=cycleYear-Number(rot.baseYear||cycleYear);
+    var base=rot.baseActive==='b'?'b':'a';
+    var which=(Math.abs(diff)%2===0)?base:(base==='a'?'b':'a');
+    return rot[which]||'';
+  }
+  function renderLtsRotationPreview(){
+    var box=document.getElementById('ltsRotationPreview'); if(!box) return;
+    var st=ensureLtsRotationState(),y=currentScheduleYear();
+    if(!(document.getElementById('ltsRotationsEnabled')||{}).checked){ box.innerHTML='<span class="small">LTS rotations are disabled.</span>'; return; }
+    var jan=employeeByRef(rotationRefForCycle(st.jan,y));
+    var julFirst=employeeByRef(rotationRefForCycle(st.jul,y-1));
+    var julSecond=employeeByRef(rotationRefForCycle(st.jul,y));
+    var refs=[st.jan.a,st.jan.b,st.jul.a,st.jul.b].filter(Boolean);
+    var unique=new Set(refs);
+    var valid=refs.length===4 && unique.size===4 && refs.every(function(r){return !!employeeByRef(r);});
+    box.innerHTML='<strong>'+y+' LTS preview</strong><div class="small" style="margin-top:4px">January rotation: <b>'+(jan?escapeHtml(jan.name):'Not configured')+'</b> · Jan–Dec</div><div class="small">July rotation: <b>'+(julFirst?escapeHtml(julFirst.name):'Not configured')+'</b> · Jan–Jun → <b>'+(julSecond?escapeHtml(julSecond.name):'Not configured')+'</b> · Jul–Dec</div><div class="small '+(valid?'ok':'warn')+'" style="margin-top:4px">'+(valid?'Four distinct employees configured.':'Choose four distinct employees before generating.')+'</div>';
+  }
+  function syncLtsStateFromControls(){
+    var st=ensureLtsRotationState();
+    st.enabled=!!(document.getElementById('ltsRotationsEnabled')||{}).checked;
+    ['JanA','JanB','JulA','JulB'].forEach(function(k){
+      var id='lts'+k, el=document.getElementById(id); if(!el)return;
+      if(k==='JanA')st.jan.a=el.value;if(k==='JanB')st.jan.b=el.value;if(k==='JulA')st.jul.a=el.value;if(k==='JulB')st.jul.b=el.value;
+    });
+    st.jan.baseYear=Number((document.getElementById('ltsJanBaseYear')||{}).value)||currentScheduleYear();
+    st.jan.baseActive=(document.getElementById('ltsJanBaseActive')||{}).value||'a';
+    st.jul.baseYear=Number((document.getElementById('ltsJulBaseYear')||{}).value)||currentScheduleYear();
+    st.jul.baseActive=(document.getElementById('ltsJulBaseActive')||{}).value||'a';
+    renderLtsRotationPreview();
+    try{localStorage.setItem('dbt.nlLeave.ltsRotations',JSON.stringify(st));}catch(e){}
+  }
+  function renderLtsConfigList(){
+    var st=ensureLtsRotationState();
+    try{
+      var saved=JSON.parse(localStorage.getItem('dbt.nlLeave.ltsRotations')||'null');
+      if(saved && saved.jan && saved.jul && !window.__NL_LTS_RESTORED){ window.LTS_ROTATIONS=saved; st=saved; window.__NL_LTS_RESTORED=true; }
+    }catch(e){}
+    var ids=['ltsJanA','ltsJanB','ltsJulA','ltsJulB'];
+    var options='<option value="">Choose employee…</option>'+EMPLOYEES.map(function(e){return '<option value="'+escapeHtml(employeeRef(e))+'">'+escapeHtml(e.name)+' · '+escapeHtml(e.manager)+'</option>';}).join('');
+    ids.forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML=options;});
+    if(document.getElementById('ltsJanA'))document.getElementById('ltsJanA').value=st.jan.a||'';
+    if(document.getElementById('ltsJanB'))document.getElementById('ltsJanB').value=st.jan.b||'';
+    if(document.getElementById('ltsJulA'))document.getElementById('ltsJulA').value=st.jul.a||'';
+    if(document.getElementById('ltsJulB'))document.getElementById('ltsJulB').value=st.jul.b||'';
+    var y=currentScheduleYear();
+    if(document.getElementById('ltsJanBaseYear'))document.getElementById('ltsJanBaseYear').value=Number(st.jan.baseYear)||y;
+    if(document.getElementById('ltsJulBaseYear'))document.getElementById('ltsJulBaseYear').value=Number(st.jul.baseYear)||y;
+    if(document.getElementById('ltsJanBaseActive'))document.getElementById('ltsJanBaseActive').value=st.jan.baseActive||'a';
+    if(document.getElementById('ltsJulBaseActive'))document.getElementById('ltsJulBaseActive').value=st.jul.baseActive||'a';
+    if(document.getElementById('ltsRotationsEnabled'))document.getElementById('ltsRotationsEnabled').checked=st.enabled!==false;
+    renderLtsRotationPreview();
+  }
+  function autoAssignLtsRotations(showToast){
+    if(EMPLOYEES.length<4){ if(showToast!==false)toast('Load at least four employees first.','warn'); return; }
+    var managers=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager;}).filter(Boolean)));
+    var pools={}; managers.forEach(function(m){pools[m]=EMPLOYEES.filter(function(e){return e.manager===m && !e.demoSuccessor && ORDER_TEAMS.indexOf(e.name)<0;});});
+    var picks=[],round=0;
+    while(picks.length<4 && round<20){
+      managers.forEach(function(m){ if(picks.length<4 && pools[m] && pools[m][round] && picks.indexOf(pools[m][round])<0)picks.push(pools[m][round]); });
+      round++;
+    }
+    EMPLOYEES.forEach(function(e){if(picks.length<4&&picks.indexOf(e)<0)picks.push(e);});
+    var st=ensureLtsRotationState(),y=currentScheduleYear();
+    st.jan.a=employeeRef(picks[0]);st.jan.b=employeeRef(picks[1]);st.jul.a=employeeRef(picks[2]);st.jul.b=employeeRef(picks[3]);
+    st.jan.baseYear=y;st.jul.baseYear=y;st.jan.baseActive='a';st.jul.baseActive='a';st.enabled=true;
+    renderLtsConfigList();syncLtsStateFromControls();
+    if(showToast!==false)toast('Assigned four distinct employees to the LTS rotations.','ok');
+  }
+  function ltsIntervalsForRange(start,end){
+    var st=ensureLtsRotationState(); if(st.enabled===false) return [];
+    var out=[];
+    function add(ref,a,b,label){var e=employeeByRef(ref);if(!e)return;if(a<start)a=new Date(start);if(b>end)b=new Date(end);if(e.activeFrom&&ymd(a)<e.activeFrom)a=fromYMD(e.activeFrom);if(e.activeThrough&&ymd(b)>e.activeThrough)b=fromYMD(e.activeThrough);if(a<=b)out.push({employee:e,start:a,end:b,label:label});}
+    for(var y=start.getFullYear()-1;y<=end.getFullYear()+1;y++){
+      add(rotationRefForCycle(st.jan,y),new Date(y,0,1),new Date(y,11,31),'January rotation');
+      add(rotationRefForCycle(st.jul,y),new Date(y,6,1),new Date(y+1,5,30),'July rotation');
+    }
+    return out;
+  }
+  function validateLtsRotations(){
+    var st=ensureLtsRotationState(); if(st.enabled===false)return {ok:true,message:'disabled'};
+    var refs=[st.jan.a,st.jan.b,st.jul.a,st.jul.b];
+    if(refs.some(function(r){return !r || !employeeByRef(r);})){return {ok:false,message:'Choose all four LTS rotation employees.'};}
+    if(new Set(refs).size!==4)return {ok:false,message:'The LTS rotations need four distinct employees.'};
+    return {ok:true,message:'configured'};
+  }
+
+  function addEmployee(){
+    var name = document.getElementById('empName').value.trim();
+    var id = document.getElementById('empId').value.trim();
+    var daysRaw = document.getElementById('empDays').value;
+    var manager = document.getElementById('empMgr').value; if(manager==='__OTHER__') manager=(document.getElementById('otherMgr').value||'').trim();
+    if(!name){ alert('Please enter a name.'); return; } if(!manager){ alert('Please enter a manager.'); return; }
+    var days = Number(daysRaw); if(isNaN(days)||days<0){ alert('Please enter remaining days (number).'); return; }
+    EMPLOYEES.push({name, id, days:Math.round(days), manager, lts:false, ltsFrom:null, ltsTo:null});
+    document.getElementById('empName').value=''; document.getElementById('empId').value=''; document.getElementById('empDays').value='';
+    renderEmpTable(); toast('Added: '+name+' ('+manager+'), days: '+days, 'ok');
+  }
+  function clearSchedulePreview(message){
+    SCHEDULE.clear();
+    buildCalendarPreview(null,null);
+    refreshV2Summaries(null,null);
+    ['healthSummary','scenarioReadiness'].forEach(function(id){var el=document.getElementById(id);if(el)el.textContent='';});
+    document.getElementById('status').textContent=message;
+  }
+  function clearEmployees(){ EMPLOYEES=[]; clearSchedulePreview('Load employees to generate a schedule.'); renderEmpTable(); toast('Employees cleared.','warn'); }
+  var DEMO_REPLACEMENT_KEY='dbt.nlLeave.demoReplacement2027';
+function demoReplacement(){
+  var name=document.getElementById('demoSuccessorName').value.trim(), id=document.getElementById('demoSuccessorId').value.trim();
+  var raw=document.getElementById('demoSuccessorDays').value.trim(), days=Number(raw);
+  var duplicate=EMPLOYEES.some(function(e){return !e.demoSuccessor && (String(e.id||'')===id || e.name.toLowerCase()===name.toLowerCase());});
+  return {name:name,id:id,raw:raw,days:days,valid:!!name&&!!id&&!duplicate&&raw!==''&&Number.isInteger(days)&&days>=0&&days<=132};
+}
+function loadDemoReplacementSettings(){
+  try{
+    var p=JSON.parse(localStorage.getItem(DEMO_REPLACEMENT_KEY)||'{}');
+    document.getElementById('demoSuccessorName').value=p.name||'';
+    document.getElementById('demoSuccessorId').value=p.id||'';
+    document.getElementById('demoSuccessorDays').value=p.days==null?'':p.days;
+  }catch(e){}
+  ['demoSuccessorName','demoSuccessorId','demoSuccessorDays'].forEach(function(id){
+    document.getElementById(id).addEventListener('change',function(){
+      var p=demoReplacement();
+      if(EMPLOYEES.some(function(e){return e.demoSuccessor;})){
+        clearSchedulePreview('Replacement updated. Generate the schedule again before exporting.');
+      }
+      try{localStorage.setItem(DEMO_REPLACEMENT_KEY,JSON.stringify({name:p.name,id:p.id,days:p.raw}));}catch(e){}
+    });
+  });
+}
+function activeOn(e,d){var k=ymd(d);return (!e.activeFrom||k>=e.activeFrom)&&(!e.activeThrough||k<=e.activeThrough);}
+function activeTeamSize(t,d){return EMPLOYEES.filter(function(e){return e.manager===t&&activeOn(e,d);}).length;}
+function applyDemoReplacement(){
+  var e=EMPLOYEES.find(function(e){return e.demoSuccessor;});if(!e)return;
+  var p=demoReplacement();e.name=p.name||'2027 replacement (preview)';e.id=p.valid?p.id:'';e.days=p.valid?p.days:0;e.configured=p.valid;
+}
+function seedEmployees(){
+    EMPLOYEES = DEFAULT_LIST.map(function(x){
+      var copy=Object.assign({},x);
+      if(NEW_BALANCES[copy.id]!=null) copy.days=NEW_BALANCES[copy.id];
+      copy.name=(copy.name||'').replace(/^"\s*|\s*"$/g,'');
+      copy.lts=false; copy.ltsFrom=null; copy.ltsTo=null;
+      return copy;
+    });
+    if(currentScheduleYear()===2027){
+      EMPLOYEES.forEach(function(e){
+        e.demo2027=true;
+        if(e.id==='34709-3')e.activeThrough='2027-06-30';
+        if(e.id==='34708-14'||e.id==='34708-12')e.days-=5;
+      });
+      EMPLOYEES.push({manager:'Julia Block',name:'2027 replacement (preview)',activeFrom:'2027-07-01',id:'',days:0,lts:false,ltsFrom:null,ltsTo:null,demo2027:true,demoSuccessor:true});
+      applyDemoReplacement();
+    }
+    clearSchedulePreview('Demo roster loaded. Generate a schedule to see leave dates.');
+    renderEmpTable(); var vr=validateLtsRotations(); if(!vr.ok) autoAssignLtsRotations(false);
+    renderEmpTable(); toast('Demo list loaded (updated balances).','ok');
+  }
+
+  /* ========= Preview rendering ========= */
+  function buildMonthGrid(monthStart, monthEnd){
+    var frag=document.createDocumentFragment();
+
+    var dow=document.createElement('div'); dow.className='dow';
+    ['Mon','Tue','Wed','Thu','Fri'].forEach(function(t){ var d=document.createElement('div'); d.textContent=t; dow.appendChild(d); });
+    frag.appendChild(dow);
+
+    var grid=document.createElement('div'); grid.className='grid';
+    var wStart = mondayOf(monthStart);
+    while(wStart <= monthEnd){
+      for(var i=0;i<5;i++){
+        var d = addDays(wStart,i);
+        var cell = document.createElement('div'); cell.className='day';
+        if(d.getMonth()!==monthStart.getMonth()) cell.style.opacity=.35;
+        var head = document.createElement('div'); head.className='date';
+        head.innerHTML = '<span>'+d.getDate()+'</span><span>'+MONTH_NAMES[d.getMonth()]+'</span>';
+        cell.appendChild(head);
+
+        var box = document.createElement('div'); box.className='tags';
+        var rec = SCHEDULE.get(ymd(d));
+        if(rec){
+          (rec.AL||[]).forEach(function(x){
+            var tag=document.createElement('span');
+            tag.className='tag '+(TEAM_CLASS[x.team]||''); if(!TEAM_CLASS[x.team]){ var tc=teamColor(x.team); tag.style.background=tc+'33'; tag.style.borderColor=tc; }
+            tag.textContent = x.person+' ('+x.team.split(' ')[0]+')';
+            tag.dataset.type='al'; tag.dataset.date=ymd(d); tag.dataset.person=x.person; tag.dataset.team=x.team;
+            tag.title='Click to remove this Annual Leave day';
+            box.appendChild(tag);
+          });
+          (rec.sick||[]).forEach(function(x){
+            var tag=document.createElement('span');
+            tag.className='tag sick';
+            tag.textContent=(x.lts?'LTS: ':'SICK: ')+x.person+' ('+x.team.split(' ')[0]+')';
+            box.appendChild(tag);
+          });
+        }
+        cell.appendChild(box); grid.appendChild(cell);
+      }
+      wStart = addDays(wStart,7);
+    }
+    frag.appendChild(grid);
+    return frag;
+  }
+
+  function buildCalendarPreview(start,end){
+    var wrap=document.getElementById('calWrap'); wrap.innerHTML='';
+
+    if(!start||!end||isNaN(start)||isNaN(end)){ wrap.textContent='No calendar yet. Generate a schedule or import a CSV.'; return; }
+
+    if(VIEW_MODE==='full'){
+      var cursor=new Date(start.getFullYear(), start.getMonth(), 1);
+      while(cursor<=end){
+        var monthStart=new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+        var monthEnd=new Date(cursor.getFullYear(), cursor.getMonth()+1, 0);
+        var title=document.createElement('div'); title.style.margin='12px 16px 6px'; title.innerHTML='<strong>'+MONTH_NAMES[monthStart.getMonth()]+' '+monthStart.getFullYear()+'</strong>';
+        wrap.appendChild(title);
+        wrap.appendChild(buildMonthGrid(monthStart, monthEnd));
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth()+1, 1);
+      }
+    }else{
+      var nav=document.getElementById('monthNav'); nav.innerHTML=''; nav.style.display='inline-flex';
+      var months=[];
+      var cur=new Date(start.getFullYear(), start.getMonth(), 1);
+      while(cur<=end){ months.push(new Date(cur)); cur=new Date(cur.getFullYear(), cur.getMonth()+1, 1); }
+      months.forEach(function(m,ix){
+        var b=document.createElement('button'); b.className='month-tab'+((!VIEW_MONTH && ix===0)||(VIEW_MONTH && m.getTime()===VIEW_MONTH.getTime())?' active':'');
+        b.textContent = MONTH_NAMES[m.getMonth()]+' '+m.getFullYear();
+        b.addEventListener('click', function(){ VIEW_MONTH=m; buildCalendarPreview(start,end); document.querySelectorAll('.month-tab').forEach(x=>x.classList.toggle('active', x===b)); });
+        nav.appendChild(b);
+      });
+      if(!VIEW_MONTH) VIEW_MONTH = months[0];
+
+      var monthStart=new Date(VIEW_MONTH.getFullYear(), VIEW_MONTH.getMonth(), 1);
+      var monthEnd=new Date(VIEW_MONTH.getFullYear(), VIEW_MONTH.getMonth()+1, 0);
+      wrap.appendChild(buildMonthGrid(monthStart, monthEnd));
+    }
+  }
+
+  /* ========= Strategy presets ========= */
+  function applyPreset(strategy){
+    function setVal(id,v){ var el=document.getElementById(id); if(!el) return; if(el.tagName==='INPUT' && (el.type==='checkbox')) el.checked=!!v; else el.value=String(v); }
+    if(strategy==='balanced'){
+      setVal('avoidNLHolidays', true);
+      setVal('inclGoodFriday','off'); setVal('liberationDayMode','five');
+      setVal('boostAround','off'); setVal('boostWindow',2); setVal('boostWeight',3);
+      setVal('preferBridge','off'); setVal('bridgeWeight',3);
+      setVal('christmasOn','off'); setVal('christmasWeight',4);
+      setVal('friMonBias',2);
+      ['wMon','wTue','wWed','wThu','wFri'].forEach(id=>setVal(id,1));
+      setVal('preferFriMon','on');
+    }else if(strategy==='holiday'){
+      setVal('avoidNLHolidays', true);
+      setVal('inclGoodFriday','off'); setVal('liberationDayMode','five');
+      setVal('boostAround','on'); setVal('boostWindow',2); setVal('boostWeight',3);
+      setVal('preferBridge','on'); setVal('bridgeWeight',3);
+      setVal('christmasOn','on'); setVal('christmasWeight',4);
+      setVal('friMonBias',2);
+      ['wMon','wTue','wWed','wThu','wFri'].forEach(id=>setVal(id,1));
+      setVal('preferFriMon','on');
+    }
+  }
+
+  /* ========= RNG (seeded) ========= */
+  function makePRNG(seedStr){
+    function xmur3(str){ for(var i=0,h=1779033703^str.length;i<str.length;i++){ h=Math.imul(h^str.charCodeAt(i),3432918353); h=h<<13|h>>>19; } return function(){ h=Math.imul(h^h>>>16,2246822507); h=Math.imul(h^h>>>13,3266489909); return (h^h>>>16)>>>0; } }
+    function sfc32(a,b,c,d){ return function(){ a|=0;b|=0;c|=0;d|=0; var t=(a+b|0)+d|0; d=d+1|0; a=b^b>>>9; b=c+(c<<3)|0; c=(c<<21|c>>>11); c=c+t|0; return (t>>>0)/4294967296; } }
+    var seed = (seedStr && String(seedStr).trim().length) ? seedStr : (Date.now().toString(36)+Math.random().toString(36).slice(2));
+    var seeder=xmur3(seed); var prng=sfc32(seeder(),seeder(),seeder(),seeder()); prng._seed=seed; return prng;
+  }
+
+  /* ========= Scenario-driven scheduling ========= */
+  function shuffledCopy(arr,rand){ var x=arr.slice(); for(var i=x.length-1;i>0;i--){var j=Math.floor(rand()*(i+1)),t=x[i];x[i]=x[j];x[j]=t;} return x; }
+  function monthKey(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1); }
+  function monthKeysInRange(start,end){ var out=[],d=new Date(start.getFullYear(),start.getMonth(),1); while(d<=end){out.push(monthKey(d));d=new Date(d.getFullYear(),d.getMonth()+1,1);} return out; }
+  function weekIndexInMonthV3(d){ var first=new Date(d.getFullYear(),d.getMonth(),1),fm=new Date(first);while(fm.getDay()!==1)fm=addDays(fm,1);return Math.floor((mondayOf(d)-fm)/(7*86400000)); }
+  function isManualBusyWeek(d){ var arr=(window.MORE_DAYS_IN&&window.MORE_DAYS_IN[d.getMonth()])||[];return arr.indexOf(weekIndexInMonthV3(d))>=0; }
+  function getSicknessScenario(){
+    var activity=(document.getElementById('sickActivity')||{}).value||'normal';
+    var duration=(document.getElementById('sickDuration')||{}).value||'mixed';
+    var cases={low:[1,2],normal:[2,3],high:[3,4]}[activity]||[2,3];
+    var lens={short:[1,2],mixed:[2,5],longer:[4,7]}[duration]||[2,5];
+    var adv=window.SICK_ADVANCED_CONFIG||{};
+    if(adv.enabled){ cases=[Math.max(1,Number(adv.minCases)||1),Math.max(1,Number(adv.maxCases)||1)];lens=[Math.max(1,Number(adv.minLen)||1),Math.max(1,Number(adv.maxLen)||1)]; }
+    if(cases[1]<cases[0])cases[1]=cases[0];if(lens[1]<lens[0])lens[1]=lens[0];
+    return {enabled:!!(document.getElementById('sickEnabled')||{}).checked,minCases:cases[0],maxCases:cases[1],minLen:lens[0],maxLen:lens[1],avoidRepeats:!!(document.getElementById('sickAvoidRepeats')||{}).checked};
+  }
+  function getScenarioConfig(){
+    var richness=(document.getElementById('scenarioRichness')||{}).value||'rich';
+    var activity=(document.getElementById('alActivity')||{}).value||'balanced';
+    var pattern=(document.getElementById('leavePattern')||{}).value||'natural';
+    var season=(document.getElementById('seasonality')||{}).value||'natural';
+    var dailyCap={conservative:4,balanced:6,busy:8}[activity]||6;
+    var variety={conservative:30,balanced:50,busy:65}[activity]||50;
+    if((document.getElementById('useTechnicalOverrides')||{}).checked){
+      dailyCap=Math.max(2,Math.min(20,Number((document.getElementById('maxPerDay')||{}).value)||dailyCap));
+      variety=Math.max(0,Math.min(100,Number((document.getElementById('randomness')||{}).value)||variety));
+    }
+    return {
+      richness:richness,activity:activity,pattern:pattern,seasonality:season,dailyCap:dailyCap,variety:variety,
+      minTeamAvailability:Math.max(.3,Math.min(.95,(Number((document.getElementById('minTeamAvailability')||{}).value)||60)/100)),
+      allowBusyDip:!!(document.getElementById('allowBusyAvailabilityDip')||{}).checked,
+      manualBusyIntensity:(document.getElementById('moreIntensity')||{}).value||'high',
+      avoidHolidays:!!(document.getElementById('avoidNLHolidays')||{}).checked,
+      goodFriday:(document.getElementById('inclGoodFriday')||{}).value==='on',
+      liberation:(document.getElementById('liberationDayMode')||{}).value||'five',
+      boostAround:(document.getElementById('boostAround')||{}).value!=='off',
+      boostWindow:Math.max(1,Math.min(5,Number((document.getElementById('boostWindow')||{}).value)||2)),
+      boostWeight:Math.max(1,Math.min(8,Number((document.getElementById('boostWeight')||{}).value)||3)),
+      preferBridge:(document.getElementById('preferBridge')||{}).value!=='off',
+      bridgeWeight:Math.max(1,Math.min(8,Number((document.getElementById('bridgeWeight')||{}).value)||3)),
+      christmasOn:(document.getElementById('christmasOn')||{}).value!=='off',
+      christmasWeight:Math.max(1,Math.min(8,Number((document.getElementById('christmasWeight')||{}).value)||4)),
+      christmasStart:Math.max(15,Math.min(31,Number((document.getElementById('christmasStartDay')||{}).value)||20)),
+      newYearEnd:Math.max(1,Math.min(15,Number((document.getElementById('newYearEndDay')||{}).value)||5)),
+      preferFriMon:(document.getElementById('preferFriMon')||{}).value!=='off'
+    };
+  }
+  function chooseBlockLength(pattern,left,rand){
+    var options;
+    if(pattern==='fullweeks') options=[[5,45],[4,20],[3,15],[2,12],[1,8]];
+    else if(pattern==='longweekends') options=[[2,38],[3,28],[1,18],[4,10],[5,6]];
+    else if(pattern==='short') options=[[1,45],[2,38],[3,14],[4,3]];
+    else options=[[5,28],[3,24],[2,23],[1,15],[4,10]];
+    options=options.filter(function(x){return x[0]<=left;}); if(!options.length)return 1;
+    var total=options.reduce(function(a,x){return a+x[1];},0),r=rand()*total;
+    for(var i=0;i<options.length;i++){r-=options[i][1];if(r<=0)return options[i][0];}
+    return options[options.length-1][0];
+  }
+  function generate(){
+    try{
+      syncLtsStateFromControls();
+      var sVal=document.getElementById('start').value,eVal=document.getElementById('end').value;
+      if(!sVal||!eVal){toast('Set the scheduling period first.','warn');return;}
+      var start=parseISODateInput(sVal),end=parseISODateInput(eVal);
+      if(isNaN(start)||isNaN(end)||start>end){toast('Invalid date range.','bad');return;}
+      if(!EMPLOYEES.length){toast('Load or add employees first.','warn');return;}
+      if(EMPLOYEES.some(function(e){return e.demo2027;}) && (ymd(start)<'2027-01-01'||ymd(end)>'2027-12-31')){
+        toast('The 2027 demo roster needs dates within 2027. Reload the demo users for another year.','warn');return;
+      }
+      applyDemoReplacement();renderEmpTable();
+      var ltsValidation=validateLtsRotations();if(!ltsValidation.ok){toast(ltsValidation.message,'bad');switchTab('step2');return;}
+
+      SCHEDULE.clear();
+      var cfg=getScenarioConfig(),sickCfg=getSicknessScenario();
+      var prng=makePRNG((document.getElementById('seed')||{}).value);document.getElementById('seed').value=prng._seed;
+      function rand(){return prng();}
+      var years=[];for(var yy=start.getFullYear();yy<=end.getFullYear();yy++)years.push(yy);
+      var holidays=mergeHolidaySets(years,{goodFriday:cfg.goodFriday,liberation:cfg.liberation});
+      var holidayAround=cfg.boostAround?computeHolidayAdjacency(holidays,cfg.boostWindow):new Set();
+      var allBiz=buildDays(start,end),schedulable=allBiz.filter(function(d){return !(cfg.avoidHolidays&&holidays.has(ymd(d)));});
+      var weeks=buildWeeks(start,end);
+      var teams=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager;}).filter(Boolean)));
+      var teamSize={};teams.forEach(function(t){teamSize[t]=EMPLOYEES.filter(function(e){return e.manager===t;}).length;});
+
+      // LTS first: these are hard unavailability blocks generated from the two rotating pairs.
+      ltsIntervalsForRange(start,end).forEach(function(intv){
+        for(var d=new Date(intv.start);d<=intv.end;d=addDays(d,1)){
+          if(!isBiz(d))continue;var rec=ensureDay(ymd(d));
+          if(!(rec.sick||[]).some(function(x){return x.lts&&(x.id||x.person)===(intv.employee.id||intv.employee.name);})){
+            rec.sick.push({team:intv.employee.manager,person:intv.employee.name,id:intv.employee.id||'',lts:true});
+          }
+        }
+      });
+
+      function unavailableOnDay(team,k){
+        var rec=SCHEDULE.get(k)||{AL:[],sick:[]},set=new Set();
+        (rec.AL||[]).concat(rec.sick||[]).forEach(function(x){if(x.team===team)set.add(x.id||x.person);});
+        return set;
+      }
+      function personUnavailable(e,k){
+        var rec=SCHEDULE.get(k)||{AL:[],sick:[]},key=e.id||e.name;
+        return !activeOn(e,fromYMD(k)) || (rec.AL||[]).concat(rec.sick||[]).some(function(x){return (x.id||x.person)===key;});
+      }
+
+      // Sickness: visible every month, selected randomly but with repeat control.
+      if(sickCfg.enabled){
+        var recent=new Set(),mCursor=new Date(start.getFullYear(),start.getMonth(),1);
+        while(mCursor<=end){
+          var mStart=new Date(mCursor),mEnd=new Date(mCursor.getFullYear(),mCursor.getMonth()+1,0);
+          if(mStart<start)mStart=new Date(start);if(mEnd>end)mEnd=new Date(end);
+          var mDays=buildDays(mStart,mEnd).filter(function(d){return !holidays.has(ymd(d));});
+          var cases=sickCfg.minCases+Math.floor(rand()*(sickCfg.maxCases-sickCfg.minCases+1));
+          var chosenThisMonth=new Set();
+          for(var c=0;c<cases;c++){
+            var pool=EMPLOYEES.filter(function(e){
+              var key=e.id||e.name;
+              if(chosenThisMonth.has(key))return false;
+              if(sickCfg.avoidRepeats&&recent.has(key))return false;
+              return mDays.some(function(d){return !personUnavailable(e,ymd(d));});
+            });
+            if(!pool.length)pool=EMPLOYEES.filter(function(e){var key=e.id||e.name;return !chosenThisMonth.has(key)&&mDays.some(function(d){return !personUnavailable(e,ymd(d));});});
+            if(!pool.length)break;
+            pool=shuffledCopy(pool,rand);
+            var picked=pool[0],len=sickCfg.minLen+Math.floor(rand()*(sickCfg.maxLen-sickCfg.minLen+1)),placed=false;
+            var starts=shuffledCopy(mDays,rand);
+            for(var si=0;si<starts.length&&!placed;si++){
+              var block=[],cur=new Date(starts[si]);
+              while(block.length<len&&cur<=mEnd){
+                if(isBiz(cur)&&!holidays.has(ymd(cur)))block.push(new Date(cur));
+                cur=addDays(cur,1);
+              }
+              if(!block.length)continue;
+              if(block.some(function(d){return personUnavailable(picked,ymd(d));}))continue;
+              block.forEach(function(d){ensureDay(ymd(d)).sick.push({team:picked.manager,person:picked.name,id:picked.id||'',lts:false});});
+              placed=true;chosenThisMonth.add(picked.id||picked.name);
+            }
+          }
+          recent=chosenThisMonth;mCursor=new Date(mCursor.getFullYear(),mCursor.getMonth()+1,1);
+        }
+      }
+
+      function hasWorkingDayOutsideLts(e){
+        return schedulable.some(function(d){if(!activeOn(e,d))return false;
+          var rec=SCHEDULE.get(ymd(d))||{sick:[]};
+          return !(rec.sick||[]).some(function(x){return x.lts&&(x.id||x.person)===(e.id||e.name);});
+        });
+      }
+      var excludedFullLts=new Set();
+      var balances=new Map();EMPLOYEES.forEach(function(e){
+        var quota=Math.max(0,Math.round(Number(e.days)||0));
+        if(quota>0&&!hasWorkingDayOutsideLts(e)){excludedFullLts.add(employeeRef(e));quota=0;}
+        balances.set(employeeRef(e),quota);
+      });
+      function totalRemaining(){var n=0;balances.forEach(function(v){n+=Math.max(0,v);});return n;}
+
+      function isChristmas(d){return cfg.christmasOn&&inChristmasWindow(d,cfg.christmasStart,cfg.newYearEnd);}
+      function isSummer(d){return d.getMonth()===6||d.getMonth()===7;}
+      function isHotspot(d){var k=ymd(d);return isManualBusyWeek(d)||holidayAround.has(k)||(cfg.preferBridge&&isBridgeDay(d,holidays))||isChristmas(d)||(cfg.seasonality==='strong'&&isSummer(d));}
+      var scoreJitter=new Map();schedulable.forEach(function(d){scoreJitter.set(ymd(d),.85+rand()*.3);});
+      function dayScore(d){
+        var score=1,k=ymd(d),dow=d.getDay();
+        if(cfg.preferFriMon&&(dow===1||dow===5))score*=1.25;
+        if(holidayAround.has(k))score*=cfg.boostWeight;
+        if(cfg.preferBridge&&isBridgeDay(d,holidays))score*=cfg.bridgeWeight;
+        if(isChristmas(d))score*=cfg.christmasWeight*(cfg.seasonality==='strong'?1.35:1);
+        if(isSummer(d))score*=cfg.seasonality==='strong'?1.7:1.2;
+        if(isManualBusyWeek(d))score*=cfg.manualBusyIntensity==='veryhigh'?4:2.5;
+        score*=scoreJitter.get(k)||1;
+        return score;
+      }
+      function weeklyTarget(mon,sun){
+        var target=2,busy=false,holiday=false,christmas=false,summer=false;
+        for(var d=new Date(mon);d<=sun;d=addDays(d,1)){
+          if(d<start||d>end||!isBiz(d))continue;
+          if(isManualBusyWeek(d))busy=true;
+          if(holidayAround.has(ymd(d))||(cfg.preferBridge&&isBridgeDay(d,holidays)))holiday=true;
+          if(isChristmas(d))christmas=true;if(isSummer(d))summer=true;
+        }
+        if(holiday)target+=cfg.richness==='simple'?1:(cfg.richness==='showcase'?2:1);
+        if(christmas)target+=cfg.richness==='showcase'?3:2;
+        if(cfg.seasonality==='strong'&&summer)target+=1;
+        if(busy)target+=cfg.manualBusyIntensity==='veryhigh'?3:2;
+        if(cfg.activity==='busy')target+=1;if(cfg.activity==='conservative'&&target>2)target-=1;
+        return Math.max(2,Math.min(7,target));
+      }
+      function effectiveMinAvailability(d){
+        var v=cfg.minTeamAvailability;
+        if(cfg.allowBusyDip&&isHotspot(d))v=Math.max(.4,v-.10);
+        return v;
+      }
+      function canPlaceAL(e,d,relax){
+        if(d<start||d>end||!isBiz(d))return false;
+        var k=ymd(d);if(cfg.avoidHolidays&&holidays.has(k))return false;
+        if(personUnavailable(e,k))return false;
+        var rec=ensureDay(k),dayCap=cfg.dailyCap+(isHotspot(d)?(cfg.activity==='busy'?2:1):0);
+        if(!relax&&(rec.AL||[]).length>=dayCap)return false;
+        var size=activeTeamSize(e.manager,d),unavail=unavailableOnDay(e.manager,k);
+        var key=e.id||e.name;if(!unavail.has(key))unavail.add(key);
+        var minAvail=effectiveMinAvailability(d);if(relax)minAvail=Math.max(.35,minAvail-.10);
+        var available=size-unavail.size;
+        return available>=Math.ceil(size*minAvail);
+      }
+      function placeAL(e,d,relax){
+        var ref=employeeRef(e),left=balances.get(ref)||0;if(left<=0||!canPlaceAL(e,d,relax))return false;
+        ensureDay(ymd(d)).AL.push({team:e.manager,person:e.name,id:e.id||''});balances.set(ref,left-1);return true;
+      }
+      function bestDaysInWeek(mon,sun){
+        var arr=schedulable.filter(function(d){return d>=mon&&d<=sun;});
+        return arr.sort(function(a,b){return dayScore(b)-dayScore(a);});
+      }
+
+      // Phase 1: hard weekly scenario backbone — at least two distinct people on AL every week.
+      weeks.forEach(function(w){
+        var mon=w[0],sun=w[1],target=weeklyTarget(mon,sun),days=bestDaysInWeek(mon,sun),used=new Set();
+        for(var d=new Date(mon);d<=sun;d=addDays(d,1)){if(d<start||d>end||!isBiz(d))continue;var rec=SCHEDULE.get(ymd(d));(rec&&rec.AL||[]).forEach(function(a){used.add(a.id||a.person);});}
+        var attempts=0;
+        while(used.size<target&&attempts<EMPLOYEES.length*4){
+          attempts++;
+          var candidates=shuffledCopy(EMPLOYEES.filter(function(e){return (balances.get(employeeRef(e))||0)>0&&!used.has(e.id||e.name);}),rand)
+            .sort(function(a,b){return (balances.get(employeeRef(b))||0)-(balances.get(employeeRef(a))||0);});
+          if(!candidates.length)break;
+          var placed=false;
+          for(var ci=0;ci<candidates.length&&!placed;ci++){
+            var e=candidates[ci],ordered=shuffledCopy(days,rand).sort(function(a,b){return dayScore(b)-dayScore(a);});
+            for(var di=0;di<ordered.length;di++){if(placeAL(e,ordered[di],false)){used.add(e.id||e.name);placed=true;break;}}
+          }
+          if(!placed)break;
+        }
+      });
+
+      function nextSchedulableBiz(d){
+        var x=addDays(d,1);while(x<=end&&(!isBiz(x)||(cfg.avoidHolidays&&holidays.has(ymd(x)))))x=addDays(x,1);return x;
+      }
+      function buildBlock(st,len){
+        var out=[],cur=new Date(st),guard=0;while(out.length<len&&cur<=end&&guard<20){guard++;if(isBiz(cur)&&!(cfg.avoidHolidays&&holidays.has(ymd(cur))))out.push(new Date(cur));cur=nextSchedulableBiz(cur);}return out;
+      }
+
+      // Phase 2: consume remaining quotas in realistic blocks.
+      var employeeOrder=EMPLOYEES.slice().sort(function(a,b){return (balances.get(employeeRef(b))||0)-(balances.get(employeeRef(a))||0);});
+      var globalGuard=0;
+      while(totalRemaining()>0&&globalGuard<10000){
+        globalGuard++;var progress=false;
+        employeeOrder=shuffledCopy(employeeOrder,rand).sort(function(a,b){return (balances.get(employeeRef(b))||0)-(balances.get(employeeRef(a))||0);});
+        for(var ei=0;ei<employeeOrder.length;ei++){
+          var e=employeeOrder[ei],left=balances.get(employeeRef(e))||0;if(left<=0)continue;
+          var len=chooseBlockLength(cfg.pattern,left,rand);
+          var starts=schedulable.slice().sort(function(a,b){
+            var sa=dayScore(a),sb=dayScore(b);
+            if(cfg.pattern==='longweekends'){if(a.getDay()===5||a.getDay()===1)sa*=1.7;if(b.getDay()===5||b.getDay()===1)sb*=1.7;}
+            return sb-sa;
+          });
+          var maxTry=Math.min(90,starts.length),placed=false;
+          for(var si=0;si<maxTry&&!placed;si++){
+            var block=buildBlock(starts[si],len);if(block.length!==len)continue;
+            if(block.every(function(d){return canPlaceAL(e,d,false);})){
+              block.forEach(function(d){placeAL(e,d,false);});placed=true;progress=true;
+            }
+          }
+          if(!placed){
+            var fallback=starts.find(function(d){return canPlaceAL(e,d,false);});
+            if(fallback){placeAL(e,fallback,false);progress=true;}
+          }
+        }
+        if(!progress)break;
+      }
+
+      // Phase 3: controlled repair. Relax only soft density limits, never conflicts or holidays.
+      if(totalRemaining()>0){
+        var relaxed=schedulable.slice().sort(function(a,b){return dayScore(b)-dayScore(a);});
+        EMPLOYEES.forEach(function(e){
+          var ref=employeeRef(e),left=balances.get(ref)||0,guard=0;
+          while(left>0&&guard<relaxed.length*2){guard++;var placed=false;
+            for(var i=0;i<relaxed.length;i++){if(placeAL(e,relaxed[i],true)){left=balances.get(ref)||0;placed=true;break;}}
+            if(!placed)break;
+          }
+        });
+      }
+
+      // Final hard weekly check/repair for two distinct employees.
+      weeks.forEach(function(w){
+        var mon=w[0],sun=w[1],days=bestDaysInWeek(mon,sun),people=new Set();
+        for(var d=new Date(mon);d<=sun;d=addDays(d,1)){if(d<start||d>end||!isBiz(d))continue;var rec=SCHEDULE.get(ymd(d));(rec&&rec.AL||[]).forEach(function(a){people.add(a.id||a.person);});}
+        while(people.size<2){
+          var candidates=shuffledCopy(EMPLOYEES.filter(function(e){return (balances.get(employeeRef(e))||0)>0&&!people.has(e.id||e.name);}),rand),did=false;
+          for(var ci=0;ci<candidates.length&&!did;ci++)for(var di=0;di<days.length;di++){if(placeAL(candidates[ci],days[di],true)){people.add(candidates[ci].id||candidates[ci].name);did=true;break;}}
+          if(!did)break;
+        }
+      });
+
+      var leftover=totalRemaining(),anyAL=false;SCHEDULE.forEach(function(r){if((r.AL||[]).length)anyAL=true;});
+      var status=document.getElementById('status'),excludedCount=excludedFullLts.size;
+      if(leftover===0) status.innerHTML='<span class="ok">All schedulable Annual Leave quotas used ✔</span>'+(excludedCount?'<span class="small"> · '+excludedCount+' full-period LTS employee(s) excluded from AL consumption</span>':'');
+      else status.innerHTML='<span class="warn">'+leftover+' Annual Leave day(s) could not be placed without breaking hard constraints.</span>';
+      ['exportBtn','exportJanSepBtn','exportOctDecBtn'].forEach(function(id){var el=document.getElementById(id);if(el)el.disabled=!anyAL;});
+      buildCalendarPreview(start,end);refreshV2Summaries(start,end);
+      toast(leftover===0?'Scenario generated and validated.':'Scenario generated with '+leftover+' unplaced leave day(s).',leftover===0?'ok':'warn');
+    }catch(err){console.error(err);toast('Generation error: '+(err&&err.message?err.message:String(err)),'bad');}
+  }
+
+  function enforceWeeks(){
+    document.getElementById('seed').value='';
+    generate();
+  }
+
+  /* ========= Export CSV (rows/columns, grouped ranges) ========= */
+  function csvEscape(v){ var s=(v==null?'':String(v)); if(s.indexOf('"')>-1) s=s.replace(/"/g,'""'); return '"'+s+'"'; }
+  function exportCSV(rangeStart, rangeEnd, fileName){
+    var successor=EMPLOYEES.find(function(e){return e.demoSuccessor;});
+    var actualEnd=(document.getElementById('end')||{}).value||'';
+    if(successor && actualEnd>='2027-07-01' && (!rangeEnd||ymd(rangeEnd)>='2027-07-01')){
+      var replacement=demoReplacement();
+      if(!replacement.valid||!successor.configured||successor.name!==replacement.name||successor.id!==replacement.id||successor.days!==replacement.days){
+        toast('Set the replacement’s name, unique demo ID and leave days, then generate again before exporting.','warn');return;
+      }
+    }
+    try{
+      var startVal=document.getElementById('start').value;
+      var endVal=document.getElementById('end').value;
+      if(!startVal||!endVal){ alert('Set start/end dates first.'); return; }
+
+      var startTime = (document.getElementById('startTime')||{}).value || '08:00';
+      var endTime   = (document.getElementById('endTime')||{}).value   || '17:00';
+      var alCode    = (document.getElementById('alCode')||{}).value    || 'NLJV';
+      var hoursPerDay = Math.max(1, Number((document.getElementById('hoursPerDay')||{}).value)||8);
+
+      var byPerson = new Map();
+      SCHEDULE.forEach(function(rec,k){
+        var d=fromYMD(k);
+        (rec.AL||[]).forEach(function(a){
+          var key=a.team+'|'+a.person+'|'+(a.id||'');
+          var arr = byPerson.get(key); if(!arr){ arr=[]; byPerson.set(key,arr); }
+          if((!rangeStart || d>=rangeStart) && (!rangeEnd || d<=rangeEnd)) arr.push(d);
+        });
+      });
+
+      function groupConsecutive(dates){
+        dates=dates.slice().sort((a,b)=>a-b);
+        var groups=[]; if(!dates.length) return groups;
+        var curStart=dates[0], curEnd=dates[0];
+        function isNextBiz(a,b){ var n=nextBusinessDay(a); return ymd(n)===ymd(b); }
+        for(var i=1;i<dates.length;i++){
+          if(isNextBiz(curEnd, dates[i])){ curEnd=dates[i]; }
+          else{ groups.push([curStart,curEnd]); curStart=dates[i]; curEnd=dates[i]; }
+        }
+        groups.push([curStart,curEnd]); return groups;
+      }
+
+      var rows=[];
+      var header=['Reference Number','Action','Absence Code','Start Date','Start Time','End Date','End Time','Evidence','Expected End Date','Note','Payroll','Do Not Process Before','Duration In Hours','Days','Working Days','Processed'];
+      rows.push(header.map(csvEscape).join(','));
+
+      byPerson.forEach(function(dates,key){
+        if(!dates.length) return;
+        var parts=key.split('|'); var team=parts[0], person=parts[1], id=parts[2];
+        var groups=groupConsecutive(dates);
+        for(var gi=0; gi<groups.length; gi++){
+          var g=groups[gi], s=g[0], e=g[1];
+          var workDays=0, d=new Date(s); while(d<=e){ if(isBiz(d)) workDays++; d=addDays(d,1); }
+          var duration = workDays * hoursPerDay;
+          var note = 'EMP='+person+';MGR='+team; // embed metadata for import
+
+          var row=[
+            id||'', 'ADD', alCode,
+            dmy(s), startTime,
+            dmy(e), endTime,
+            '', '', note, '', '',
+            String(duration), '', '', 'Processed'
+          ];
+          rows.push(row.map(csvEscape).join(','));
+        }
+      });
+
+      var csv=rows.join('\r\n');
+      var blob=new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      var url=URL.createObjectURL(blob);
+      var a=document.createElement('a'); a.href=url; a.download=fileName||'nl-annual-leave-import.csv'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url), 500);
+      toast('CSV downloaded.','ok');
+    }catch(err){
+      console.error(err);
+      toast('CSV export error: '+(err&&err.message?err.message:String(err)),'bad');
+    }
+  }
+
+  /* ========= Import CSV → Calendar ========= */
+  function parseCSV(text){
+    var lines=text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').filter(Boolean);
+    if(!lines.length) return [];
+    function splitLine(l){
+      var out=[], cur='', i=0, inQ=false;
+      while(i<l.length){
+        var ch=l[i];
+        if(ch==='"' ){ if(inQ && l[i+1]==='"'){ cur+='"'; i+=2; continue; } inQ=!inQ; i++; continue; }
+        if(ch===',' && !inQ){ out.push(cur); cur=''; i++; continue; }
+        cur+=ch; i++;
+      }
+      out.push(cur); return out;
+    }
+    var header=splitLine(lines[0]).map(s=>s.trim().toLowerCase());
+    var rows=[];
+    for(var i=1;i<lines.length;i++){
+      var cells=splitLine(lines[i]);
+      if(!cells.length) continue;
+      var row={}; for(var c=0;c<header.length;c++){ row[header[c]]=(cells[c]||'').trim(); }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function importCSV(){
+    var fileInput=document.getElementById('csvFile');
+    fileInput.onchange=function(){
+      var f=fileInput.files[0]; if(!f){ return; }
+      var reader=new FileReader();
+      reader.onload=function(){
+        try{
+          var rows=parseCSV(String(reader.result||''));
+          if(!rows.length){ toast('No rows found in CSV.','warn'); return; }
+
+          function col(row, name){
+            var keys=Object.keys(row);
+            var exact=keys.find(k=>k===name.toLowerCase()); if(exact) return row[exact];
+            for(var k of keys){ if(k.replace(/\s+/g,'')===name.toLowerCase().replace(/\s+/g,'')) return row[k]; }
+            return '';
+          }
+
+          var idDir = buildIdDirectory();
+          var added=0, minD=null, maxD=null;
+
+          rows.forEach(function(r){
+            var ref= (col(r,'reference number') || col(r,'reference') || col(r,'id') || '').trim();
+            var sd = col(r,'start date') || col(r,'startdate');
+            var ed = col(r,'end date')   || col(r,'enddate');
+            if(!sd||!ed||!ref) return;
+
+            var s=parseDMY(sd), e=parseDMY(ed);
+            if(isNaN(s)||isNaN(e)) return;
+
+            var meta = parseNoteMeta(col(r,'note'));
+            var personRec = EMPLOYEES.find(x=>String(x.id||'').trim()===ref);
+            if(!personRec){
+              var hint=idDir.get(ref) || meta || {};
+              var name = hint.name || ('ID '+ref);
+              var manager = hint.manager || ORDER_TEAMS[ (EMPLOYEES.length) % ORDER_TEAMS.length ];
+              personRec = { id:ref, name:name, manager:manager, days:0, lts:false };
+              EMPLOYEES.push(personRec);
+            }
+
+            for(var cur=new Date(s); cur<=e; cur=addDays(cur,1)){
+              if(!isBiz(cur)||!activeOn(personRec,cur)) continue;
+              var k=ymd(cur), rec=ensureDay(k);
+              if(!rec.AL.some(a=>a.id===personRec.id)){
+                rec.AL.push({team:personRec.manager, person:personRec.name, id:personRec.id});
+                added++;
+              }
+              if(!minD || cur<minD) minD=new Date(cur);
+              if(!maxD || cur>maxD) maxD=new Date(cur);
+            }
+          });
+
+          renderEmpTable();
+          var anyAL=false; SCHEDULE.forEach(r=>{ if((r.AL||[]).length) anyAL=true; });
+          document.getElementById('exportBtn').disabled = !anyAL; document.getElementById('exportJanSepBtn').disabled=!anyAL; document.getElementById('exportOctDecBtn').disabled=!anyAL;
+
+          if(added>0){
+            var startInput=document.getElementById('start');
+            var endInput=document.getElementById('end');
+            var curStart=parseISODateInput(startInput.value);
+            var curEnd=parseISODateInput(endInput.value);
+            var noDatesSet = isNaN(curStart) || isNaN(curEnd);
+            var noOverlap = !noDatesSet && (curEnd < minD || curStart > maxD);
+            if(noDatesSet || noOverlap){
+              startInput.value = minD.toISOString().slice(0,10);
+              endInput.value   = maxD.toISOString().slice(0,10);
+              curStart=minD; curEnd=maxD;
+            }
+            buildCalendarPreview(curStart, curEnd);
+            document.getElementById('status').innerHTML =
+              '<span class="ok">Imported '+added+' day(s). Range: '+dmy(minD)+' → '+dmy(maxD)+'</span>';
+          }else{
+            toast('Nothing to import from the file.','warn');
+          }
+        }catch(err){
+          console.error(err); toast('CSV parse error: '+(err&&err.message?err.message:String(err)),'bad');
+        }finally{
+          fileInput.value='';
+        }
+      };
+      reader.readAsText(f);
+    };
+    fileInput.click();
+  }
+
+  /* ========= LTS Modal ========= */
+  function openLTS(i){
+    LTS_TARGET=i;
+    var e=EMPLOYEES[i];
+    document.getElementById('ltsTitle').textContent='Long-term sickness — '+e.name;
+    document.getElementById('ltsBaseYear').value = new Date().getFullYear();
+    document.getElementById('ltsFrom').value = '';
+    document.getElementById('ltsTo').value = '';
+    document.getElementById('ltsModal').classList.add('show');
+  }
+  function closeLTS(){ document.getElementById('ltsModal').classList.remove('show'); }
+
+  /* ========= Events ========= */
+  document.getElementById('run').addEventListener('click', generate);
+  document.getElementById('reshuffle').addEventListener('click', function(){ document.getElementById('seed').value=''; generate(); });
+  document.getElementById('exportBtn').addEventListener('click', function(){ var s=parseISODateInput(document.getElementById('start').value),e=parseISODateInput(document.getElementById('end').value); exportCSV(s,e,'nl-annual-leave-full-period.csv'); });
+  document.getElementById('importBtn').addEventListener('click', importCSV);
+  document.getElementById('enforceWeeksBtn').addEventListener('click', enforceWeeks);
+
+  document.getElementById('viewMode').addEventListener('click', function(e){
+    var b=e.target.closest('button[data-mode]'); if(!b) return;
+    document.querySelectorAll('#viewMode button').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+    VIEW_MODE=b.getAttribute('data-mode'); document.getElementById('monthNav').style.display=(VIEW_MODE==='tabs'?'inline-flex':'none');
+    var s=document.getElementById('start').value, e=document.getElementById('end').value;
+    buildCalendarPreview(s?parseISODateInput(s):null, e?parseISODateInput(e):null);
+  });
+
+  document.getElementById('addEmp').addEventListener('click', addEmployee);
+  document.getElementById('clearEmp').addEventListener('click', clearEmployees);
+  document.getElementById('seedEmp').addEventListener('click', seedEmployees);
+
+  document.getElementById('empTable').addEventListener('input', function(e){
+    if(e.target.classList.contains('days-input')){
+      var i=Number(e.target.getAttribute('data-i')); if(isNaN(i)||!EMPLOYEES[i]) return;
+      EMPLOYEES[i].days = Math.max(0, Math.round(Number(e.target.value)||0));
+    }
+  });
+  document.getElementById('empTable').addEventListener('click', function(e){
+    var rm=e.target.getAttribute('data-remove');
+    if(rm!=null){ EMPLOYEES.splice(Number(rm),1); renderEmpTable(); return; }
+  });
+  document.getElementById('empTable').addEventListener('change', function(e){
+    if(e.target.classList.contains('lts-toggle')){
+      var i=Number(e.target.getAttribute('data-i')); if(!EMPLOYEES[i]) return;
+      EMPLOYEES[i].lts = e.target.checked;
+    }
+  });
+
+  // LTS modal buttons
+  document.querySelectorAll('[data-lts-preset]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var mode=this.getAttribute('data-lts-preset');
+      var y=Number(document.getElementById('ltsBaseYear').value)||new Date().getFullYear();
+      if(mode==='clear'){ document.getElementById('ltsFrom').value=''; document.getElementById('ltsTo').value=''; return; }
+      if(mode==='cal'){ document.getElementById('ltsFrom').value=y+'-01-01'; document.getElementById('ltsTo').value=y+'-12-31'; }
+      if(mode==='juljun'){ document.getElementById('ltsFrom').value=y+'-07-01'; document.getElementById('ltsTo').value=(y+1)+'-06-30'; }
+      if(mode==='qtr'){
+        var qStart=[0,3,6,9][Math.floor((new Date().getMonth())/3)];
+        var s=new Date(y,qStart,1), e=new Date(y,qStart+3,0);
+        document.getElementById('ltsFrom').value = s.toISOString().slice(0,10);
+        document.getElementById('ltsTo').value   = e.toISOString().slice(0,10);
+      }
+    });
+  });
+  document.getElementById('ltsCancel').addEventListener('click', closeLTS);
+  document.getElementById('ltsApply').addEventListener('click', function(){
+    if(LTS_TARGET==null) return closeLTS();
+    var from=document.getElementById('ltsFrom').value, to=document.getElementById('ltsTo').value;
+    var s=parseISODateInput(from), e=parseISODateInput(to);
+    var ok=!isNaN(s)&&!isNaN(e)&&s<=e;
+    EMPLOYEES[LTS_TARGET].lts = ok;
+    EMPLOYEES[LTS_TARGET].ltsFrom = ok?s:null;
+    EMPLOYEES[LTS_TARGET].ltsTo   = ok?e:null;
+    renderEmpTable(); renderLtsConfigList(); closeLTS();
+  });
+
+
+  /* ========= V2 shared UX helpers ========= */
+  window.MORE_DAYS_IN=window.MORE_DAYS_IN||{};
+  window.SICK_ADVANCED_CONFIG=window.SICK_ADVANCED_CONFIG||{enabled:false};
+  function setupYearAndRange(){
+    var ySel=document.getElementById('scheduleYear'); if(!ySel) return; var now=new Date().getFullYear(); ySel.innerHTML='';
+    for(var y=now-1;y<=now+4;y++){ var o=document.createElement('option');o.value=y;o.textContent=y;if(y===now)o.selected=true;ySel.appendChild(o); }
+    function applyYear(){ var y=Number(ySel.value)||now; document.getElementById('demo2027Settings').hidden=y!==2027; document.getElementById('start').value=y+'-01-01'; document.getElementById('end').value=y+'-12-31'; setupMoreDaysUI(); renderLtsRotationPreview(); }
+    ySel.addEventListener('change',applyYear); applyYear();
+    document.getElementById('toggleManualRange').addEventListener('click',function(){ var w=document.getElementById('manualRangeWrap'); w.style.display=w.style.display==='none'?'block':'none'; });
+  }
+  function setupMoreDaysUI(){
+    var m=document.getElementById('moreMonth'),wrap=document.getElementById('moreWeekWrap'); if(!m||!wrap)return;
+    if(!m.options.length) MONTH_NAMES.forEach(function(n,i){var o=document.createElement('option');o.value=i;o.textContent=n;m.appendChild(o);});
+    function render(){ var month=Number(m.value)||0;wrap.innerHTML='';var y=Number((document.getElementById('scheduleYear')||{}).value)||new Date().getFullYear();var fm=new Date(y,month,1);while(fm.getDay()!==1)fm=addDays(fm,1);var count=0,d=new Date(fm);while(d.getMonth()===month){count++;d=addDays(d,7);}for(var i=0;i<5;i++){var lbl=document.createElement('label');lbl.style.cssText='display:inline-flex;align-items:center;gap:4px';var cb=document.createElement('input');cb.type='checkbox';cb.value=i;cb.disabled=i>=count;cb.checked=((window.MORE_DAYS_IN[month]||[]).indexOf(i)>=0);cb.addEventListener('change',function(){var ix=Number(this.value),a=window.MORE_DAYS_IN[month]||(window.MORE_DAYS_IN[month]=[]);if(this.checked&&a.indexOf(ix)<0)a.push(ix);if(!this.checked&&a.indexOf(ix)>=0)a.splice(a.indexOf(ix),1);persistScenarioControls();});lbl.appendChild(cb);var sp=document.createElement('span');sp.textContent='Week '+(i+1);lbl.appendChild(sp);wrap.appendChild(lbl);} }
+    m.onchange=render;render();
+  }
+  function downloadEmployeesTemplate(){ var csv='Manager,Employee,ID,Days\r\nJulia Block,Example Employee,12345,25\r\n'; var b=new Blob([csv],{type:'text/csv'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='nl-leave-scheduler-employees-template.csv';a.click();setTimeout(function(){URL.revokeObjectURL(u)},300); }
+  function importEmployeesCSV(){ var inp=document.getElementById('empCsvFile'); inp.onchange=function(){var f=inp.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var rows=parseCSV(String(r.result||''));var added=0;rows.forEach(function(x){var manager=x.manager||x.mgr||'',name=x.employee||x.name||'',id=x.id||x['reference number']||'',days=Number(x.days||x.quota||0)||0;if(!name)return;EMPLOYEES.push({manager:manager||'Julia Block',name:name,id:id,days:Math.max(0,Math.round(days)),lts:false,ltsFrom:null,ltsTo:null});added++;});renderEmpTable();toast('Imported '+added+' employee(s).','ok');}catch(e){toast('Employees CSV error: '+e.message,'bad')}finally{inp.value='';}};r.readAsText(f);};inp.click(); }
+  function sicknessRanges(){
+    var by=new Map();SCHEDULE.forEach(function(rec,k){(rec.sick||[]).forEach(function(x){if(x.lts)return;var key=x.team+'|'+x.person+'|'+(x.id||'');var a=by.get(key)||[];a.push(fromYMD(k));by.set(key,a);});});var out=[];
+    by.forEach(function(ds,key){ds.sort(function(a,b){return a-b});var p=key.split('|'),s=null,e=null;ds.forEach(function(d){if(!s){s=e=d;return;}var n=nextBusinessDay(e);if(ymd(n)===ymd(d)){e=d;}else{out.push({manager:p[0],name:p[1],start:s,end:e});s=e=d;}});if(s)out.push({manager:p[0],name:p[1],start:s,end:e});});return out.sort(function(a,b){return a.start-b.start||a.manager.localeCompare(b.manager)});
+  }
+  function renderSicknessTables(){ var rows=sicknessRanges();var html='<table class="copy-table"><thead><tr><th>Manager</th><th>Full name</th><th>Start date</th><th>End date</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td>'+escapeHtml(r.manager)+'</td><td>'+escapeHtml(r.name)+'</td><td>'+dmy(r.start)+'</td><td>'+dmy(r.end)+'</td></tr>';}).join('')+'</tbody></table>';['sicknessTableWrap','sicknessTableWrap2'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML=rows.length?html:'<div class="small" style="padding:10px">No generated sickness yet.</div>';}); }
+  function copySicknessTable(){ var text='Manager\tFull name\tStart date\tEnd date\n'+sicknessRanges().map(function(r){return [r.manager,r.name,dmy(r.start),dmy(r.end)].join('\t');}).join('\n'); function done(){toast('Sickness table copied for Excel.','ok')} if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(function(){fallbackCopy(text);done();});}else{fallbackCopy(text);done();} }
+  function fallbackCopy(text){var t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
+  function computeAvailabilitySummaryV2(start,end){ var box=document.getElementById('availabilitySummary');if(!box||!start||!end)return;var teams=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager}))).filter(Boolean),sizes={};teams.forEach(function(t){sizes[t]=EMPLOYEES.filter(function(e){return e.manager===t}).length;});var data={};for(var d=new Date(start);d<=end;d=addDays(d,1)){if(!isBiz(d))continue;var mk=d.getFullYear()+'-'+pad(d.getMonth()+1),rec=SCHEDULE.get(ymd(d))||{AL:[],sick:[]};if(!data[mk])data[mk]={};teams.forEach(function(t){if(!data[mk][t])data[mk][t]={days:0,sum:0};var unavailable=new Set();(rec.AL||[]).concat(rec.sick||[]).forEach(function(x){if(x.team===t)unavailable.add(x.person)});var sz=sizes[t]||0;data[mk][t].days++;sz=activeTeamSize(t,d);data[mk][t].sum+=sz?Math.max(0,(sz-unavailable.size)/sz):1;});}var keys=Object.keys(data).sort();if(!keys.length){box.innerHTML='';return;}box.innerHTML='<h3 style="margin:12px 0 6px">Team availability</h3><div class="copy-table-wrap"><table class="copy-table"><thead><tr><th>Month</th>'+teams.map(function(t){return '<th>'+escapeHtml(t)+'</th>';}).join('')+'</tr></thead><tbody>'+keys.map(function(k){return '<tr><td>'+k+'</td>'+teams.map(function(t){var r=data[k][t],pct=r&&r.days?Math.round(r.sum/r.days*100):100;return '<td>'+pct+'%</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'; }
+  function updateHealth(start,end){
+    var box=document.getElementById('healthSummary'),ready=document.getElementById('scenarioReadiness');if(!box||!start||!end)return;
+    var cfg=getScenarioConfig(),years=[];for(var y=start.getFullYear();y<=end.getFullYear();y++)years.push(y);
+    var hol=mergeHolidaySets(years,{goodFriday:cfg.goodFriday,liberation:cfg.liberation});
+    var healthHolidayAround=cfg.boostAround?computeHolidayAdjacency(hol,cfg.boostWindow):new Set();
+    function healthHotspot(d){
+      return isManualBusyWeek(d)||healthHolidayAround.has(ymd(d))||(cfg.preferBridge&&isBridgeDay(d,hol))||(cfg.christmasOn&&inChristmasWindow(d,cfg.christmasStart,cfg.newYearEnd))||(cfg.seasonality==='strong'&&(d.getMonth()===6||d.getMonth()===7));
+    }
+    var requested={},used={},conflicts=0,holidayAL=0,availabilityViolations=0,fullPeriodLtsExcluded=0;
+    var expectedLtsForQuota=ltsIntervalsForRange(start,end);
+    EMPLOYEES.forEach(function(e){
+      var k=e.id||e.name,quota=Math.max(0,Math.round(Number(e.days)||0));
+      var workingDayExists=buildDays(start,end).some(function(d){
+        return activeOn(e,d) && !expectedLtsForQuota.some(function(intv){return (intv.employee.id||intv.employee.name)===k&&d>=intv.start&&d<=intv.end;});
+      });
+      if(quota>0&&!workingDayExists){quota=0;fullPeriodLtsExcluded++;}
+      requested[k]=quota;used[k]=0;
+    });
+    SCHEDULE.forEach(function(rec,k){
+      var seen=new Set(),d=fromYMD(k);
+      (rec.AL||[]).forEach(function(a){
+        var kk=a.id||a.person;used[kk]=(used[kk]||0)+1;if(seen.has(kk))conflicts++;seen.add(kk);
+        if(hol.has(k))holidayAL++;
+        if((rec.sick||[]).some(function(x){return (x.id||x.person)===kk;}))conflicts++;
+      });
+      var teams=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager;}).filter(Boolean)));
+      teams.forEach(function(t){
+        var size=activeTeamSize(t,d);if(!size)return;
+        var unavailable=new Set();(rec.AL||[]).concat(rec.sick||[]).forEach(function(x){if(x.team===t)unavailable.add(x.id||x.person);});
+        var min=cfg.minTeamAvailability;if(cfg.allowBusyDip&&healthHotspot(d))min=Math.max(.4,min-.10);
+        if(size-unavailable.size<Math.ceil(size*min))availabilityViolations++;
+      });
+    });
+    var quotaRemaining=0,quotaOver=0;Object.keys(requested).forEach(function(k){if((used[k]||0)<requested[k])quotaRemaining+=requested[k]-(used[k]||0);if((used[k]||0)>requested[k])quotaOver+=(used[k]||0)-requested[k];});
+    var weeks=buildWeeks(start,end),weeksGood=0;
+    weeks.forEach(function(w){var people=new Set();for(var d=new Date(w[0]);d<=w[1];d=addDays(d,1)){if(d<start||d>end||!isBiz(d))continue;var r=SCHEDULE.get(ymd(d));(r&&r.AL||[]).forEach(function(a){people.add(a.id||a.person);});}if(people.size>=2)weeksGood++;});
+    var monthKeys=monthKeysInRange(start,end),sickMonths=new Set();
+    SCHEDULE.forEach(function(rec,k){if((rec.sick||[]).some(function(x){return !x.lts;}))sickMonths.add(k.slice(0,7));});
+    var lts=validateLtsRotations(),badLts=0;
+    if(lts.ok&&(document.getElementById('ltsRotationsEnabled')||{}).checked){
+      var expected=ltsIntervalsForRange(start,end);
+      expected.forEach(function(intv){for(var d=new Date(intv.start);d<=intv.end;d=addDays(d,1)){if(!isBiz(d))continue;var rec=SCHEDULE.get(ymd(d));if(!(rec&&rec.sick||[]).some(function(x){return x.lts&&(x.id||x.person)===(intv.employee.id||intv.employee.name);}))badLts++;}});
+    }
+    var sickEnabled=!!(document.getElementById('sickEnabled')||{}).checked;
+    var items=[
+      ['Annual Leave quotas',quotaRemaining===0&&quotaOver===0?'ok':'bad',quotaRemaining===0&&quotaOver===0?('All schedulable requested days used exactly'+(fullPeriodLtsExcluded?' · '+fullPeriodLtsExcluded+' full-period LTS quota excluded':'')):quotaRemaining+' unplaced · '+quotaOver+' over quota'],
+      ['Weekly AL coverage',weeksGood===weeks.length?'ok':'bad',weeksGood+'/'+weeks.length+' weeks have ≥2 different people on Annual Leave'],
+      ['Monthly sickness',!sickEnabled?'warn':(sickMonths.size===monthKeys.length?'ok':'bad'),!sickEnabled?'Disabled by configuration':sickMonths.size+'/'+monthKeys.length+' months contain visible sickness'],
+      ['LTS rotations',lts.ok&&badLts===0?'ok':'bad',lts.ok?(badLts===0?'January and July rotations valid':'Missing '+badLts+' expected LTS day(s)'):lts.message],
+      ['Absence conflicts',conflicts===0?'ok':'bad',conflicts===0?'No employee has overlapping absence types':conflicts+' conflict(s)'],
+      ['Dutch holidays',holidayAL===0?'ok':'bad',holidayAL===0?'No Annual Leave placed on bank holidays':holidayAL+' Annual Leave day(s) on holidays'],
+      ['Team availability',availabilityViolations===0?'ok':'warn',availabilityViolations===0?'Configured availability guardrail respected':availabilityViolations+' team/day availability warning(s)']
+    ];
+    box.innerHTML=items.map(function(x){return '<div class="health-item '+x[1]+'"><strong>'+x[0]+'</strong><div class="small">'+x[2]+'</div></div>';}).join('');
+    var bad=items.filter(function(x){return x[1]==='bad';}).length,warn=items.filter(function(x){return x[1]==='warn';}).length;
+    if(ready){var label=bad?'Needs attention':(warn?'Good with warnings':'Excellent');var cls=bad?'bad':(warn?'warn':'ok');ready.innerHTML='<strong class="'+cls+'">'+label+'</strong><span class="small">'+(bad?bad+' required check(s) failed.':warn?warn+' soft warning(s).':'Scenario is ready for demo/export.')+'</span>';}
+  }
+  function refreshV2Summaries(start,end){renderSicknessTables();computeAvailabilitySummaryV2(start,end);updateHealth(start,end);var any=false;SCHEDULE.forEach(function(r){if((r.AL||[]).length)any=true;});['exportBtn','exportJanSepBtn','exportOctDecBtn'].forEach(function(id){var el=document.getElementById(id);if(el)el.disabled=!any;});}
+  function persistScenarioControls(){
+    var ids=['scenarioRichness','alActivity','leavePattern','seasonality','minTeamAvailability','allowBusyAvailabilityDip','sickEnabled','sickActivity','sickDuration','sickAvoidRepeats','moreIntensity','useTechnicalOverrides','maxPerDay','randomness','preferFriMon','avoidNLHolidays','inclGoodFriday','liberationDayMode','boostAround','boostWindow','boostWeight','preferBridge','bridgeWeight','christmasStartDay','newYearEndDay','christmasOn','christmasWeight'];
+    var data={};ids.forEach(function(id){var el=document.getElementById(id);if(el)data[id]=el.type==='checkbox'?el.checked:el.value;});
+    data.moreDays=window.MORE_DAYS_IN||{};try{localStorage.setItem('dbt.nlLeave.scenario',JSON.stringify(data));}catch(e){}
+  }
+  function restoreScenarioControls(){
+    try{var data=JSON.parse(localStorage.getItem('dbt.nlLeave.scenario')||'null');if(!data)return;Object.keys(data).forEach(function(id){if(id==='moreDays'){window.MORE_DAYS_IN=data[id]||{};return;}var el=document.getElementById(id);if(!el)return;if(el.type==='checkbox')el.checked=!!data[id];else el.value=data[id];});}catch(e){}
+  }
+  function initV2(){
+    restoreScenarioControls();setupYearAndRange();setupMoreDaysUI();rebuildManagerSelects();renderLtsConfigList();renderSicknessTables();
+    var mm=document.getElementById('empMgr');if(mm)mm.addEventListener('change',function(){document.getElementById('otherMgr').style.display=this.value==='__OTHER__'?'block':'none';});
+    document.getElementById('toggleManualEmp').addEventListener('click',function(){var w=document.getElementById('manualEmpWrap');w.style.display=w.style.display==='none'?'block':'none';});
+    document.getElementById('loadEmpCsv').addEventListener('click',importEmployeesCSV);document.getElementById('dlEmpTpl').addEventListener('click',downloadEmployeesTemplate);
+    document.getElementById('toggleAdvanced').addEventListener('click',function(){document.getElementById('advancedWrap').classList.toggle('show');});
+    document.getElementById('copySicknessBtn').addEventListener('click',copySicknessTable);document.getElementById('copySicknessBtn2').addEventListener('click',copySicknessTable);
+    document.getElementById('autoAssignLts').addEventListener('click',function(){autoAssignLtsRotations(true);});
+    ['ltsRotationsEnabled','ltsJanA','ltsJanB','ltsJulA','ltsJulB','ltsJanBaseYear','ltsJulBaseYear','ltsJanBaseActive','ltsJulBaseActive'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener('change',syncLtsStateFromControls);});
+    ['scenarioRichness','alActivity','leavePattern','seasonality','minTeamAvailability','allowBusyAvailabilityDip','sickEnabled','sickActivity','sickDuration','sickAvoidRepeats','moreIntensity','useTechnicalOverrides','maxPerDay','randomness','preferFriMon','avoidNLHolidays','inclGoodFriday','liberationDayMode','boostAround','boostWindow','boostWeight','preferBridge','bridgeWeight','christmasStartDay','newYearEndDay','christmasOn','christmasWeight'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener('change',persistScenarioControls);});
+    document.getElementById('clearBusyPeriods').addEventListener('click',function(){window.MORE_DAYS_IN={};setupMoreDaysUI();persistScenarioControls();toast('Busy leave periods cleared.','ok');});
+
+    document.getElementById('sickAdvBtn').addEventListener('click',function(){
+      var c=window.SICK_ADVANCED_CONFIG||{},base=getSicknessScenario();
+      document.getElementById('sickMinCases').value=c.enabled?c.minCases:base.minCases;document.getElementById('sickMaxCases').value=c.enabled?c.maxCases:base.maxCases;
+      document.getElementById('sickMinLen').value=c.enabled?c.minLen:base.minLen;document.getElementById('sickMaxLen').value=c.enabled?c.maxLen:base.maxLen;
+      document.getElementById('sickAdvancedModal').classList.add('show');
+    });
+    document.getElementById('sickAdvCancel').addEventListener('click',function(){document.getElementById('sickAdvancedModal').classList.remove('show');});
+    document.getElementById('sickAdvReset').addEventListener('click',function(){window.SICK_ADVANCED_CONFIG={enabled:false};document.getElementById('sickAdvancedModal').classList.remove('show');var st=document.getElementById('sickAdvState');if(st)st.textContent='';toast('Using scenario sickness defaults.','ok');});
+    document.getElementById('sickAdvSave').addEventListener('click',function(){
+      var minC=Math.max(1,Number(document.getElementById('sickMinCases').value)||1),maxC=Math.max(minC,Number(document.getElementById('sickMaxCases').value)||minC);
+      var minL=Math.max(1,Number(document.getElementById('sickMinLen').value)||1),maxL=Math.max(minL,Number(document.getElementById('sickMaxLen').value)||minL);
+      window.SICK_ADVANCED_CONFIG={enabled:true,minCases:minC,maxCases:maxC,minLen:minL,maxLen:maxL};document.getElementById('sickAdvancedModal').classList.remove('show');
+      var st=document.getElementById('sickAdvState');if(st)st.textContent='Custom: '+minC+'–'+maxC+' cases/month · '+minL+'–'+maxL+' days';toast('Advanced sickness override saved.','ok');
+    });
+
+    document.getElementById('exportJanSepBtn').addEventListener('click',function(){var y=currentScheduleYear();exportCSV(new Date(y,0,1),new Date(y,8,30),'nl-annual-leave-Jan-Sep-'+y+'.csv');});
+    document.getElementById('exportOctDecBtn').addEventListener('click',function(){var y=currentScheduleYear();exportCSV(new Date(y,9,1),new Date(y,11,31),'nl-annual-leave-Oct-Dec-'+y+'.csv');});
+    document.querySelectorAll('.num-control button').forEach(function(b){b.addEventListener('click',function(){var i=document.getElementById(this.dataset.target);if(!i)return;var v=Number(i.value)||0,min=Number(i.min),max=Number(i.max);v+=this.classList.contains('inc')?1:-1;if(!isNaN(min))v=Math.max(min,v);if(!isNaN(max))v=Math.min(max,v);i.value=v;});});
+    document.getElementById('calWrap').addEventListener('click',function(e){var t=e.target.closest('.tag[data-type="al"]');if(!t)return;var rec=SCHEDULE.get(t.dataset.date);if(!rec)return;rec.AL=rec.AL.filter(function(a){return !(a.person===t.dataset.person&&a.team===t.dataset.team)});var st=parseISODateInput(document.getElementById('start').value),en=parseISODateInput(document.getElementById('end').value);buildCalendarPreview(st,en);refreshV2Summaries(st,en);toast('Removed '+t.dataset.person+' from '+t.dataset.date+'.','warn');});
+  }
+
+  /* ========= Resizable configuration/calendar panels ========= */
+  (function initPanelSplitter(){
+    var main=document.querySelector('main'),split=document.getElementById('panelSplitter');
+    if(!main||!split) return;
+    var storageKey='dbt.nlLeave.configWidth', defaultWidth=640, active=false;
+    function limits(){
+      var w=main.getBoundingClientRect().width-32;
+      return {min:360,max:Math.max(360,w-12-420)};
+    }
+    function apply(px,persist){
+      var l=limits(); px=Math.max(l.min,Math.min(l.max,Math.round(px)));
+      main.style.setProperty('--config-panel-width',px+'px');
+      split.setAttribute('aria-valuenow',String(px));
+      split.setAttribute('aria-valuemin',String(l.min));
+      split.setAttribute('aria-valuemax',String(l.max));
+      if(persist){try{localStorage.setItem(storageKey,String(px));}catch(e){}}
+    }
+    var saved=null;try{saved=Number(localStorage.getItem(storageKey));}catch(e){}
+    apply(Number.isFinite(saved)&&saved>0?saved:defaultWidth,false);
+    split.addEventListener('pointerdown',function(e){
+      if(window.innerWidth<=900) return; active=true; document.body.classList.add('resizing-panels');
+      try{split.setPointerCapture(e.pointerId);}catch(err){} e.preventDefault();
+    });
+    split.addEventListener('pointermove',function(e){
+      if(!active) return; var r=main.getBoundingClientRect(); apply(e.clientX-r.left-16,false);
+    });
+    function stop(e){
+      if(!active) return; active=false; document.body.classList.remove('resizing-panels');
+      var raw=getComputedStyle(main).getPropertyValue('--config-panel-width'); apply(parseFloat(raw)||defaultWidth,true);
+      try{split.releasePointerCapture(e.pointerId);}catch(err){}
+    }
+    split.addEventListener('pointerup',stop); split.addEventListener('pointercancel',stop);
+    split.addEventListener('dblclick',function(){apply(defaultWidth,true);});
+    split.addEventListener('keydown',function(e){
+      if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'&&e.key!=='Home') return;
+      e.preventDefault(); var cur=parseFloat(getComputedStyle(main).getPropertyValue('--config-panel-width'))||defaultWidth;
+      if(e.key==='Home') apply(defaultWidth,true); else apply(cur+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?50:20),true);
+    });
+    window.addEventListener('resize',function(){var cur=parseFloat(getComputedStyle(main).getPropertyValue('--config-panel-width'))||defaultWidth;apply(cur,false);});
+  })();
+
+  // Top/bottom fabs
+  document.getElementById('toTop').addEventListener('click', ()=>window.scrollTo({top:0,behavior:'smooth'}));
+  document.getElementById('toBottom').addEventListener('click', ()=>window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'}));
+
+  // Init: empty state (no data until user acts)
+  loadDemoReplacementSettings(); initV2();
+  renderEmpTable();
+  document.getElementById('exportBtn').disabled=true;
+})();
+</script>
+</body>
+</html>

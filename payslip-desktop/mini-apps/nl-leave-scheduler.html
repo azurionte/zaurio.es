@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NL Leave Scheduler V2</title>
+<title>NL Leave Scheduler V3.2</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root{
@@ -172,7 +172,7 @@
 </head>
 <body class="dbt-mini-app">
 <header>
-  <h1>NL Leave Scheduler V2</h1>
+  <h1>NL Leave Scheduler V3.2</h1>
   <div class="sub">NL annual leave planning with configurable sickness/LTS, Dutch holiday realism, review checks and split import files.</div>
 </header>
 
@@ -193,7 +193,13 @@
         </div>
         <h3 style="margin:16px 0 4px">Employees &amp; quotas</h3>
         <div class="section-wrap">
-          <div class="toolbar-row"><button class="btn primary" id="seedEmp" type="button">Load NL demo users</button><button class="btn" id="toggleManualEmp" type="button">Manual employee addition</button><button class="btn" id="loadEmpCsv" type="button">Load employees CSV</button><button class="btn" id="dlEmpTpl" type="button">Download template</button><span class="spacer"></span><button class="btn" id="clearEmp" type="button">Clear list</button></div>
+          <div id="demo2027Settings" hidden>
+  <h3>2027 demo roster</h3>
+  <p>Vera stays on Julia’s team through 30 June. Her replacement starts on 1 July. Rosanne and Nienke each have 20 days instead of 25.</p>
+  <div class="row cols3"><label>Replacement name <input id="demoSuccessorName" type="text" autocomplete="off"></label><label>Demo employee ID <input id="demoSuccessorId" type="text" autocomplete="off"></label><label>July–December leave days <input id="demoSuccessorDays" type="number" step="1" min="0" max="132"></label></div>
+  <p class="small">These details stay on this device. Leave them blank to preview with a placeholder. Enter all three and generate again before exporting July–December for iHCM. This preset only applies to the built-in demo roster.</p>
+</div>
+<div class="toolbar-row"><button class="btn primary" id="seedEmp" type="button">Load NL demo users</button><button class="btn" id="toggleManualEmp" type="button">Manual employee addition</button><button class="btn" id="loadEmpCsv" type="button">Load employees CSV</button><button class="btn" id="dlEmpTpl" type="button">Download template</button><span class="spacer"></span><button class="btn" id="clearEmp" type="button">Clear list</button></div>
           <input type="file" id="empCsvFile" accept=".csv" style="display:none">
           <div id="manualEmpWrap" style="display:none;margin-top:10px">
             <div class="row cols3"><label><span>Employee name</span><input type="text" id="empName" placeholder="e.g., Noa Klaster"></label><label><span>Employee ID</span><input type="text" id="empId" placeholder="e.g., 34708-85"></label><label><span>Remaining days</span><input type="number" id="empDays" min="0" step="1"></label></div>
@@ -503,7 +509,7 @@
     if(!EMPLOYEES.length){ empBody.innerHTML='<tr><td colspan="5" class="small">No employees yet. Click “Load NL demo users” or add/import employees.</td></tr>'; renderLtsConfigList(); return; }
     EMPLOYEES.forEach(function(e,i){
       var tr=document.createElement('tr');
-      tr.innerHTML='<td>'+escapeHtml(e.manager)+'</td><td>'+escapeHtml(e.name)+'</td><td>'+escapeHtml(e.id||'')+'</td><td><input type="number" min="0" step="1" class="days-input" data-i="'+i+'" value="'+(e.days||0)+'" style="width:92px"></td><td><button class="btn" type="button" data-remove="'+i+'">Remove</button></td>';
+      tr.innerHTML='<td>'+escapeHtml(e.manager)+'</td><td>'+escapeHtml(e.name)+(e.activeThrough?' <small>through 30 June</small>':e.demoSuccessor?' <small>from 1 July</small>':'')+'</td><td>'+escapeHtml(e.id||'')+'</td><td><input type="number" min="0" step="1" class="days-input" '+(e.demoSuccessor?'readonly ':'')+'data-i="'+i+'" value="'+(e.days||0)+'" style="width:92px"></td><td><button class="btn" type="button" data-remove="'+i+'">Remove</button></td>';
       empBody.appendChild(tr);
     });
     rebuildManagerSelects(); renderLtsConfigList(); renderLegendV2();
@@ -588,7 +594,7 @@
   function autoAssignLtsRotations(showToast){
     if(EMPLOYEES.length<4){ if(showToast!==false)toast('Load at least four employees first.','warn'); return; }
     var managers=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager;}).filter(Boolean)));
-    var pools={}; managers.forEach(function(m){pools[m]=EMPLOYEES.filter(function(e){return e.manager===m && ORDER_TEAMS.indexOf(e.name)<0;});});
+    var pools={}; managers.forEach(function(m){pools[m]=EMPLOYEES.filter(function(e){return e.manager===m && !e.demoSuccessor && ORDER_TEAMS.indexOf(e.name)<0;});});
     var picks=[],round=0;
     while(picks.length<4 && round<20){
       managers.forEach(function(m){ if(picks.length<4 && pools[m] && pools[m][round] && picks.indexOf(pools[m][round])<0)picks.push(pools[m][round]); });
@@ -604,7 +610,7 @@
   function ltsIntervalsForRange(start,end){
     var st=ensureLtsRotationState(); if(st.enabled===false) return [];
     var out=[];
-    function add(ref,a,b,label){var e=employeeByRef(ref);if(!e)return;if(a<start)a=new Date(start);if(b>end)b=new Date(end);if(a<=b)out.push({employee:e,start:a,end:b,label:label});}
+    function add(ref,a,b,label){var e=employeeByRef(ref);if(!e)return;if(a<start)a=new Date(start);if(b>end)b=new Date(end);if(e.activeFrom&&ymd(a)<e.activeFrom)a=fromYMD(e.activeFrom);if(e.activeThrough&&ymd(b)>e.activeThrough)b=fromYMD(e.activeThrough);if(a<=b)out.push({employee:e,start:a,end:b,label:label});}
     for(var y=start.getFullYear()-1;y<=end.getFullYear()+1;y++){
       add(rotationRefForCycle(st.jan,y),new Date(y,0,1),new Date(y,11,31),'January rotation');
       add(rotationRefForCycle(st.jul,y),new Date(y,6,1),new Date(y+1,5,30),'July rotation');
@@ -630,8 +636,45 @@
     document.getElementById('empName').value=''; document.getElementById('empId').value=''; document.getElementById('empDays').value='';
     renderEmpTable(); toast('Added: '+name+' ('+manager+'), days: '+days, 'ok');
   }
-  function clearEmployees(){ EMPLOYEES=[]; renderEmpTable(); toast('Employees cleared.','warn'); }
-  function seedEmployees(){
+  function clearSchedulePreview(message){
+    SCHEDULE.clear();
+    buildCalendarPreview(null,null);
+    refreshV2Summaries(null,null);
+    ['healthSummary','scenarioReadiness'].forEach(function(id){var el=document.getElementById(id);if(el)el.textContent='';});
+    document.getElementById('status').textContent=message;
+  }
+  function clearEmployees(){ EMPLOYEES=[]; clearSchedulePreview('Load employees to generate a schedule.'); renderEmpTable(); toast('Employees cleared.','warn'); }
+  var DEMO_REPLACEMENT_KEY='dbt.nlLeave.demoReplacement2027';
+function demoReplacement(){
+  var name=document.getElementById('demoSuccessorName').value.trim(), id=document.getElementById('demoSuccessorId').value.trim();
+  var raw=document.getElementById('demoSuccessorDays').value.trim(), days=Number(raw);
+  var duplicate=EMPLOYEES.some(function(e){return !e.demoSuccessor && (String(e.id||'')===id || e.name.toLowerCase()===name.toLowerCase());});
+  return {name:name,id:id,raw:raw,days:days,valid:!!name&&!!id&&!duplicate&&raw!==''&&Number.isInteger(days)&&days>=0&&days<=132};
+}
+function loadDemoReplacementSettings(){
+  try{
+    var p=JSON.parse(localStorage.getItem(DEMO_REPLACEMENT_KEY)||'{}');
+    document.getElementById('demoSuccessorName').value=p.name||'';
+    document.getElementById('demoSuccessorId').value=p.id||'';
+    document.getElementById('demoSuccessorDays').value=p.days==null?'':p.days;
+  }catch(e){}
+  ['demoSuccessorName','demoSuccessorId','demoSuccessorDays'].forEach(function(id){
+    document.getElementById(id).addEventListener('change',function(){
+      var p=demoReplacement();
+      if(EMPLOYEES.some(function(e){return e.demoSuccessor;})){
+        clearSchedulePreview('Replacement updated. Generate the schedule again before exporting.');
+      }
+      try{localStorage.setItem(DEMO_REPLACEMENT_KEY,JSON.stringify({name:p.name,id:p.id,days:p.raw}));}catch(e){}
+    });
+  });
+}
+function activeOn(e,d){var k=ymd(d);return (!e.activeFrom||k>=e.activeFrom)&&(!e.activeThrough||k<=e.activeThrough);}
+function activeTeamSize(t,d){return EMPLOYEES.filter(function(e){return e.manager===t&&activeOn(e,d);}).length;}
+function applyDemoReplacement(){
+  var e=EMPLOYEES.find(function(e){return e.demoSuccessor;});if(!e)return;
+  var p=demoReplacement();e.name=p.name||'2027 replacement (preview)';e.id=p.valid?p.id:'';e.days=p.valid?p.days:0;e.configured=p.valid;
+}
+function seedEmployees(){
     EMPLOYEES = DEFAULT_LIST.map(function(x){
       var copy=Object.assign({},x);
       if(NEW_BALANCES[copy.id]!=null) copy.days=NEW_BALANCES[copy.id];
@@ -639,7 +682,18 @@
       copy.lts=false; copy.ltsFrom=null; copy.ltsTo=null;
       return copy;
     });
-    renderEmpTable(); var vr=validateLtsRotations(); if(!vr.ok) autoAssignLtsRotations(false); renderEmpTable(); toast('Demo list loaded (updated balances).','ok');
+    if(currentScheduleYear()===2027){
+      EMPLOYEES.forEach(function(e){
+        e.demo2027=true;
+        if(e.id==='34709-3')e.activeThrough='2027-06-30';
+        if(e.id==='34708-14'||e.id==='34708-12')e.days-=5;
+      });
+      EMPLOYEES.push({manager:'Julia Block',name:'2027 replacement (preview)',activeFrom:'2027-07-01',id:'',days:0,lts:false,ltsFrom:null,ltsTo:null,demo2027:true,demoSuccessor:true});
+      applyDemoReplacement();
+    }
+    clearSchedulePreview('Demo roster loaded. Generate a schedule to see leave dates.');
+    renderEmpTable(); var vr=validateLtsRotations(); if(!vr.ok) autoAssignLtsRotations(false);
+    renderEmpTable(); toast('Demo list loaded (updated balances).','ok');
   }
 
   /* ========= Preview rendering ========= */
@@ -819,6 +873,10 @@
       var start=parseISODateInput(sVal),end=parseISODateInput(eVal);
       if(isNaN(start)||isNaN(end)||start>end){toast('Invalid date range.','bad');return;}
       if(!EMPLOYEES.length){toast('Load or add employees first.','warn');return;}
+      if(EMPLOYEES.some(function(e){return e.demo2027;}) && (ymd(start)<'2027-01-01'||ymd(end)>'2027-12-31')){
+        toast('The 2027 demo roster needs dates within 2027. Reload the demo users for another year.','warn');return;
+      }
+      applyDemoReplacement();renderEmpTable();
       var ltsValidation=validateLtsRotations();if(!ltsValidation.ok){toast(ltsValidation.message,'bad');switchTab('step2');return;}
 
       SCHEDULE.clear();
@@ -850,7 +908,7 @@
       }
       function personUnavailable(e,k){
         var rec=SCHEDULE.get(k)||{AL:[],sick:[]},key=e.id||e.name;
-        return (rec.AL||[]).concat(rec.sick||[]).some(function(x){return (x.id||x.person)===key;});
+        return !activeOn(e,fromYMD(k)) || (rec.AL||[]).concat(rec.sick||[]).some(function(x){return (x.id||x.person)===key;});
       }
 
       // Sickness: visible every month, selected randomly but with repeat control.
@@ -891,7 +949,7 @@
       }
 
       function hasWorkingDayOutsideLts(e){
-        return schedulable.some(function(d){
+        return schedulable.some(function(d){if(!activeOn(e,d))return false;
           var rec=SCHEDULE.get(ymd(d))||{sick:[]};
           return !(rec.sick||[]).some(function(x){return x.lts&&(x.id||x.person)===(e.id||e.name);});
         });
@@ -945,7 +1003,7 @@
         if(personUnavailable(e,k))return false;
         var rec=ensureDay(k),dayCap=cfg.dailyCap+(isHotspot(d)?(cfg.activity==='busy'?2:1):0);
         if(!relax&&(rec.AL||[]).length>=dayCap)return false;
-        var size=teamSize[e.manager]||1,unavail=unavailableOnDay(e.manager,k);
+        var size=activeTeamSize(e.manager,d),unavail=unavailableOnDay(e.manager,k);
         var key=e.id||e.name;if(!unavail.has(key))unavail.add(key);
         var minAvail=effectiveMinAvailability(d);if(relax)minAvail=Math.max(.35,minAvail-.10);
         var available=size-unavail.size;
@@ -1056,6 +1114,14 @@
   /* ========= Export CSV (rows/columns, grouped ranges) ========= */
   function csvEscape(v){ var s=(v==null?'':String(v)); if(s.indexOf('"')>-1) s=s.replace(/"/g,'""'); return '"'+s+'"'; }
   function exportCSV(rangeStart, rangeEnd, fileName){
+    var successor=EMPLOYEES.find(function(e){return e.demoSuccessor;});
+    var actualEnd=(document.getElementById('end')||{}).value||'';
+    if(successor && actualEnd>='2027-07-01' && (!rangeEnd||ymd(rangeEnd)>='2027-07-01')){
+      var replacement=demoReplacement();
+      if(!replacement.valid||!successor.configured||successor.name!==replacement.name||successor.id!==replacement.id||successor.days!==replacement.days){
+        toast('Set the replacement’s name, unique demo ID and leave days, then generate again before exporting.','warn');return;
+      }
+    }
     try{
       var startVal=document.getElementById('start').value;
       var endVal=document.getElementById('end').value;
@@ -1068,7 +1134,7 @@
 
       var byPerson = new Map();
       SCHEDULE.forEach(function(rec,k){
-        var d=new Date(k);
+        var d=fromYMD(k);
         (rec.AL||[]).forEach(function(a){
           var key=a.team+'|'+a.person+'|'+(a.id||'');
           var arr = byPerson.get(key); if(!arr){ arr=[]; byPerson.set(key,arr); }
@@ -1190,7 +1256,7 @@
             }
 
             for(var cur=new Date(s); cur<=e; cur=addDays(cur,1)){
-              if(!isBiz(cur)) continue;
+              if(!isBiz(cur)||!activeOn(personRec,cur)) continue;
               var k=ymd(cur), rec=ensureDay(k);
               if(!rec.AL.some(a=>a.id===personRec.id)){
                 rec.AL.push({team:personRec.manager, person:personRec.name, id:personRec.id});
@@ -1317,7 +1383,7 @@
   function setupYearAndRange(){
     var ySel=document.getElementById('scheduleYear'); if(!ySel) return; var now=new Date().getFullYear(); ySel.innerHTML='';
     for(var y=now-1;y<=now+4;y++){ var o=document.createElement('option');o.value=y;o.textContent=y;if(y===now)o.selected=true;ySel.appendChild(o); }
-    function applyYear(){ var y=Number(ySel.value)||now; document.getElementById('start').value=y+'-01-01'; document.getElementById('end').value=y+'-12-31'; setupMoreDaysUI(); renderLtsRotationPreview(); }
+    function applyYear(){ var y=Number(ySel.value)||now; document.getElementById('demo2027Settings').hidden=y!==2027; document.getElementById('start').value=y+'-01-01'; document.getElementById('end').value=y+'-12-31'; setupMoreDaysUI(); renderLtsRotationPreview(); }
     ySel.addEventListener('change',applyYear); applyYear();
     document.getElementById('toggleManualRange').addEventListener('click',function(){ var w=document.getElementById('manualRangeWrap'); w.style.display=w.style.display==='none'?'block':'none'; });
   }
@@ -1336,7 +1402,7 @@
   function renderSicknessTables(){ var rows=sicknessRanges();var html='<table class="copy-table"><thead><tr><th>Manager</th><th>Full name</th><th>Start date</th><th>End date</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td>'+escapeHtml(r.manager)+'</td><td>'+escapeHtml(r.name)+'</td><td>'+dmy(r.start)+'</td><td>'+dmy(r.end)+'</td></tr>';}).join('')+'</tbody></table>';['sicknessTableWrap','sicknessTableWrap2'].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML=rows.length?html:'<div class="small" style="padding:10px">No generated sickness yet.</div>';}); }
   function copySicknessTable(){ var text='Manager\tFull name\tStart date\tEnd date\n'+sicknessRanges().map(function(r){return [r.manager,r.name,dmy(r.start),dmy(r.end)].join('\t');}).join('\n'); function done(){toast('Sickness table copied for Excel.','ok')} if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(function(){fallbackCopy(text);done();});}else{fallbackCopy(text);done();} }
   function fallbackCopy(text){var t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
-  function computeAvailabilitySummaryV2(start,end){ var box=document.getElementById('availabilitySummary');if(!box||!start||!end)return;var teams=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager}))).filter(Boolean),sizes={};teams.forEach(function(t){sizes[t]=EMPLOYEES.filter(function(e){return e.manager===t}).length;});var data={};for(var d=new Date(start);d<=end;d=addDays(d,1)){if(!isBiz(d))continue;var mk=d.getFullYear()+'-'+pad(d.getMonth()+1),rec=SCHEDULE.get(ymd(d))||{AL:[],sick:[]};if(!data[mk])data[mk]={};teams.forEach(function(t){if(!data[mk][t])data[mk][t]={days:0,sum:0};var unavailable=new Set();(rec.AL||[]).concat(rec.sick||[]).forEach(function(x){if(x.team===t)unavailable.add(x.person)});var sz=sizes[t]||0;data[mk][t].days++;data[mk][t].sum+=sz?Math.max(0,(sz-unavailable.size)/sz):1;});}var keys=Object.keys(data).sort();if(!keys.length){box.innerHTML='';return;}box.innerHTML='<h3 style="margin:12px 0 6px">Team availability</h3><div class="copy-table-wrap"><table class="copy-table"><thead><tr><th>Month</th>'+teams.map(function(t){return '<th>'+escapeHtml(t)+'</th>';}).join('')+'</tr></thead><tbody>'+keys.map(function(k){return '<tr><td>'+k+'</td>'+teams.map(function(t){var r=data[k][t],pct=r&&r.days?Math.round(r.sum/r.days*100):100;return '<td>'+pct+'%</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'; }
+  function computeAvailabilitySummaryV2(start,end){ var box=document.getElementById('availabilitySummary');if(!box||!start||!end)return;var teams=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager}))).filter(Boolean),sizes={};teams.forEach(function(t){sizes[t]=EMPLOYEES.filter(function(e){return e.manager===t}).length;});var data={};for(var d=new Date(start);d<=end;d=addDays(d,1)){if(!isBiz(d))continue;var mk=d.getFullYear()+'-'+pad(d.getMonth()+1),rec=SCHEDULE.get(ymd(d))||{AL:[],sick:[]};if(!data[mk])data[mk]={};teams.forEach(function(t){if(!data[mk][t])data[mk][t]={days:0,sum:0};var unavailable=new Set();(rec.AL||[]).concat(rec.sick||[]).forEach(function(x){if(x.team===t)unavailable.add(x.person)});var sz=sizes[t]||0;data[mk][t].days++;sz=activeTeamSize(t,d);data[mk][t].sum+=sz?Math.max(0,(sz-unavailable.size)/sz):1;});}var keys=Object.keys(data).sort();if(!keys.length){box.innerHTML='';return;}box.innerHTML='<h3 style="margin:12px 0 6px">Team availability</h3><div class="copy-table-wrap"><table class="copy-table"><thead><tr><th>Month</th>'+teams.map(function(t){return '<th>'+escapeHtml(t)+'</th>';}).join('')+'</tr></thead><tbody>'+keys.map(function(k){return '<tr><td>'+k+'</td>'+teams.map(function(t){var r=data[k][t],pct=r&&r.days?Math.round(r.sum/r.days*100):100;return '<td>'+pct+'%</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'; }
   function updateHealth(start,end){
     var box=document.getElementById('healthSummary'),ready=document.getElementById('scenarioReadiness');if(!box||!start||!end)return;
     var cfg=getScenarioConfig(),years=[];for(var y=start.getFullYear();y<=end.getFullYear();y++)years.push(y);
@@ -1350,7 +1416,7 @@
     EMPLOYEES.forEach(function(e){
       var k=e.id||e.name,quota=Math.max(0,Math.round(Number(e.days)||0));
       var workingDayExists=buildDays(start,end).some(function(d){
-        return !expectedLtsForQuota.some(function(intv){return (intv.employee.id||intv.employee.name)===k&&d>=intv.start&&d<=intv.end;});
+        return activeOn(e,d) && !expectedLtsForQuota.some(function(intv){return (intv.employee.id||intv.employee.name)===k&&d>=intv.start&&d<=intv.end;});
       });
       if(quota>0&&!workingDayExists){quota=0;fullPeriodLtsExcluded++;}
       requested[k]=quota;used[k]=0;
@@ -1364,7 +1430,7 @@
       });
       var teams=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager;}).filter(Boolean)));
       teams.forEach(function(t){
-        var size=EMPLOYEES.filter(function(e){return e.manager===t;}).length;if(!size)return;
+        var size=activeTeamSize(t,d);if(!size)return;
         var unavailable=new Set();(rec.AL||[]).concat(rec.sick||[]).forEach(function(x){if(x.team===t)unavailable.add(x.id||x.person);});
         var min=cfg.minTeamAvailability;if(cfg.allowBusyDip&&healthHotspot(d))min=Math.max(.4,min-.10);
         if(size-unavailable.size<Math.ceil(size*min))availabilityViolations++;
@@ -1482,7 +1548,7 @@
   document.getElementById('toBottom').addEventListener('click', ()=>window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'}));
 
   // Init: empty state (no data until user acts)
-  initV2();
+  loadDemoReplacementSettings(); initV2();
   renderEmpTable();
   document.getElementById('exportBtn').disabled=true;
 })();

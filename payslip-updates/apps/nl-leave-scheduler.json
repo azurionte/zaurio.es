@@ -1,0 +1,7 @@
+{
+  "app": "nl-leave-scheduler",
+  "version": "3.2.0",
+  "entry": "nl-leave-scheduler.html",
+  "updatedAt": "2026-12-21T13:42:17.8205838Z",
+  "notes": "Updates the iHCM leave schedulers. NL: dated 2027 demo roster changes and local replacement details. UK: fixes schedule generation after setting the 2027 date range."
+}

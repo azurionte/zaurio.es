@@ -1,6 +1,6 @@
 {
   "name": "payslip-desktop",
-  "version": "5.0.69",
+  "version": "5.0.70",
   "main": "main.js",
   "description": "Demo Building Tools desktop app for ADP demo document preparation",
   "author": "Maximiliano Robles",
@@ -36,7 +36,7 @@
       "url": "https://zaurio.es/payslip-updates/"
     },
     "releaseInfo": {
-      "releaseNotes": "Adds NL Recruitment Scheduler under iHCM Specific Tools. Build a monthly demo checklist from a list of names, then copy individual activities, effective exit dates, completion and comments columns to Excel."
+      "releaseNotes": "Updates the iHCM leave schedulers. NL: dated 2027 demo roster changes and local replacement details. UK: fixes schedule generation after setting the 2027 date range."
     },
     "nsis": {
       "perMachine": false,
