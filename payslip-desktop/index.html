@@ -7900,7 +7900,8 @@ body.show-edit .au-editable{background:rgba(255,225,80,.18);box-shadow:inset 0 0
     celergo: [payslipV6MiniApp, celergoMonthlyChangesApp, prrBuilderApp],
     ihcm: [
       { key: 'uk-leave-scheduler', slug: 'uk-leave-scheduler', title: 'UK Leave Scheduler', version: 'V2.2', rawVersion: '2.2', icon: 'fa-calendar-days', detail: 'Plan UK annual leave with sickness, maternity, bank holidays, split import files and Excel-ready sickness output.', bundledEntry: 'mini-apps/uk-leave-scheduler.html' },
-      { key: 'nl-leave-scheduler', slug: 'nl-leave-scheduler', title: 'NL Leave Scheduler', version: 'V3', rawVersion: '3', icon: 'fa-calendar-check', detail: 'Generate realistic NL demo absence scenarios with weekly AL coverage, monthly sickness, rotating LTS, staffing guardrails and split import files.', bundledEntry: 'mini-apps/nl-leave-scheduler.html' }
+      { key: 'nl-leave-scheduler', slug: 'nl-leave-scheduler', title: 'NL Leave Scheduler', version: 'V3', rawVersion: '3', icon: 'fa-calendar-check', detail: 'Generate realistic NL demo absence scenarios with weekly AL coverage, monthly sickness, rotating LTS, staffing guardrails and split import files.', bundledEntry: 'mini-apps/nl-leave-scheduler.html' },
+      { key: 'nl-recruitment-scheduler', slug: 'nl-recruitment-scheduler', title: 'NL Recruitment Scheduler', bundledOnly: true, version: 'V1.0', rawVersion: '1.0', icon: 'fa-calendar-days', detail: 'Plan repeatable recruitment demos with fictional applicants at each hiring stage.', bundledEntry: 'mini-apps/nl-recruitment-scheduler.html' }
     ]
   };
 
@@ -7937,7 +7938,7 @@ body.show-edit .au-editable{background:rgba(255,225,80,.18);box-shadow:inset 0 0
   }
   function installedMiniApp(app){ return readInstalledMiniApps()[app] || null; }
   function appCurrentVersion(info){
-    var installed = info && installedMiniApp(info.key);
+    var installed = info && !info.bundledOnly && installedMiniApp(info.key);
     return (installed && installed.version) || (info && info.rawVersion) || '0';
   }
   function withQueryParam(url, key, value){
@@ -7946,7 +7947,7 @@ body.show-edit .au-editable{background:rgba(255,225,80,.18);box-shadow:inset 0 0
   }
   function appEntryUrl(info, embedded){
     if (!info) return '';
-    var installed = installedMiniApp(info.key);
+    var installed = !info.bundledOnly && installedMiniApp(info.key);
     var url = '';
     if (installed && installed.entry) {
       if (installed.localEntry) url = 'app://payslip/' + installed.localEntry;
@@ -8214,7 +8215,7 @@ body.show-edit .au-editable{background:rgba(255,225,80,.18);box-shadow:inset 0 0
       });
     });
   }
-  function toolUpdateButton(tool){ return '<button type="button" class="v5-mini-update" data-mini-update="'+tool+'"><i class="fa-solid fa-rotate"></i> Check for updates</button>'; }
+  function toolUpdateButton(tool){ if ((getAppInfo(tool) || {}).bundledOnly) return ''; return '<button type="button" class="v5-mini-update" data-mini-update="'+tool+'"><i class="fa-solid fa-rotate"></i> Check for updates</button>'; }
   function shellUpdateButton(){ return '<button type="button" class="v5-shell-update" data-v5-check-updates><i class="fa-solid fa-arrows-rotate"></i> Check for updates</button>'; }
   function renderTopBar(canGoBack){
     var back = '<button type="button" class="v5-nav-button '+(canGoBack ? '' : 'is-disabled')+'" id="v5BackBtn" title="Back" '+(canGoBack ? '' : 'disabled')+'><i class="fa-solid fa-arrow-left"></i></button>';
