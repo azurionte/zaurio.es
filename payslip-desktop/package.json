@@ -1,6 +1,6 @@
 {
   "name": "payslip-desktop",
-  "version": "5.0.71",
+  "version": "5.0.72",
   "main": "main.js",
   "description": "Demo Building Tools desktop app for ADP demo document preparation",
   "author": "Maximiliano Robles",
@@ -36,7 +36,7 @@
       "url": "https://zaurio.es/payslip-updates/"
     },
     "releaseInfo": {
-      "releaseNotes": "Preloads the July 2027 NL demo roster change in every DBT installation. UK schedule generation remains fixed."
+      "releaseNotes": "NL Leave Scheduler 3.2.2 lets you edit leave days for any employee in a single plan, including the July replacement, without changing the preset."
     },
     "nsis": {
       "perMachine": false,

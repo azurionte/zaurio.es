@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NL Leave Scheduler V3.2.1</title>
+<title>NL Leave Scheduler V3.2.2</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root{
@@ -172,7 +172,7 @@
 </head>
 <body class="dbt-mini-app">
 <header>
-  <h1>NL Leave Scheduler V3.2.1</h1>
+  <h1>NL Leave Scheduler V3.2.2</h1>
   <div class="sub">NL annual leave planning with configurable sickness/LTS, Dutch holiday realism, review checks and split import files.</div>
 </header>
 
@@ -205,7 +205,7 @@
             <div class="row cols3"><label><span>Employee name</span><input type="text" id="empName" placeholder="e.g., Noa Klaster"></label><label><span>Employee ID</span><input type="text" id="empId" placeholder="e.g., 34708-85"></label><label><span>Remaining days</span><input type="number" id="empDays" min="0" step="1"></label></div>
             <div class="row cols2" style="margin-top:8px"><label><span>Manager</span><div class="row cols2"><select id="empMgr"></select><input id="otherMgr" placeholder="Type manager name" style="display:none"></div></label><div class="btn-row" style="align-items:flex-end"><button class="btn primary" id="addEmp" type="button">Add employee</button></div></div>
           </div>
-          <div class="table-wrap" style="margin-top:10px"><table id="empTable"><thead><tr><th>Manager</th><th>Employee</th><th>ID</th><th>Days</th><th></th></tr></thead><tbody><tr><td colspan="5" class="small">No employees yet.</td></tr></tbody></table></div>
+          <p class="small">Edit the days in any employee row for this plan only. Loading the demo users again restores the preset days.</p><div class="table-wrap" style="margin-top:10px"><table id="empTable"><thead><tr><th>Manager</th><th>Employee</th><th>ID</th><th>Days</th><th></th></tr></thead><tbody><tr><td colspan="5" class="small">No employees yet.</td></tr></tbody></table></div>
         </div>
       </div>
 
@@ -509,7 +509,7 @@
     if(!EMPLOYEES.length){ empBody.innerHTML='<tr><td colspan="5" class="small">No employees yet. Click “Load NL demo users” or add/import employees.</td></tr>'; renderLtsConfigList(); return; }
     EMPLOYEES.forEach(function(e,i){
       var tr=document.createElement('tr');
-      tr.innerHTML='<td>'+escapeHtml(e.manager)+'</td><td>'+escapeHtml(e.name)+(e.activeThrough?' <small>through 30 June</small>':e.demoSuccessor?' <small>from 1 July</small>':'')+'</td><td>'+escapeHtml(e.id||'')+'</td><td><input type="number" min="0" step="1" class="days-input" '+(e.demoSuccessor?'readonly ':'')+'data-i="'+i+'" value="'+(e.days||0)+'" style="width:92px"></td><td><button class="btn" type="button" data-remove="'+i+'">Remove</button></td>';
+      tr.innerHTML='<td>'+escapeHtml(e.manager)+'</td><td>'+escapeHtml(e.name)+(e.activeThrough?' <small>through 30 June</small>':e.demoSuccessor?' <small>from 1 July</small>':'')+'</td><td>'+escapeHtml(e.id||'')+'</td><td><input type="number" min="0" step="1" class="days-input" aria-label="Annual leave days for '+escapeHtml(e.name)+'" data-i="'+i+'" value="'+(e.days||0)+'" style="width:92px"></td><td><button class="btn" type="button" data-remove="'+i+'">Remove</button></td>';
       empBody.appendChild(tr);
     });
     rebuildManagerSelects(); renderLtsConfigList(); renderLegendV2();
@@ -676,7 +676,11 @@ function activeOn(e,d){var k=ymd(d);return (!e.activeFrom||k>=e.activeFrom)&&(!e
 function activeTeamSize(t,d){return EMPLOYEES.filter(function(e){return e.manager===t&&activeOn(e,d);}).length;}
 function applyDemoReplacement(){
   var e=EMPLOYEES.find(function(e){return e.demoSuccessor;});if(!e)return;
-  var p=demoReplacement();e.name=p.name||'2027 replacement (preview)';e.id=p.valid?p.id:'';e.days=p.valid?p.days:0;e.configured=p.valid;
+  var p=demoReplacement();
+  var keepOverride=p.valid&&e.configured&&e.id===p.id&&e.name===p.name&&e.baseDays===p.days&&Number.isInteger(e.oneOffDays);
+  if(!keepOverride)delete e.oneOffDays;
+  e.name=p.name||'2027 replacement (preview)';e.id=p.valid?p.id:'';e.days=p.valid?(keepOverride?e.oneOffDays:p.days):0;
+  e.baseDays=p.valid?p.days:null;e.configured=p.valid;
 }
 function seedEmployees(){
     EMPLOYEES = DEFAULT_LIST.map(function(x){
@@ -1122,7 +1126,7 @@ function seedEmployees(){
     var actualEnd=(document.getElementById('end')||{}).value||'';
     if(successor && actualEnd>='2027-07-01' && (!rangeEnd||ymd(rangeEnd)>='2027-07-01')){
       var replacement=demoReplacement();
-      if(!replacement.valid||!successor.configured||successor.name!==replacement.name||successor.id!==replacement.id||successor.days!==replacement.days){
+      if(!replacement.valid||!successor.configured||successor.name!==replacement.name||successor.id!==replacement.id||successor.baseDays!==replacement.days){
         toast('Set the replacement’s name, unique demo ID and leave days, then generate again before exporting.','warn');return;
       }
     }
@@ -1338,7 +1342,11 @@ function seedEmployees(){
   document.getElementById('empTable').addEventListener('input', function(e){
     if(e.target.classList.contains('days-input')){
       var i=Number(e.target.getAttribute('data-i')); if(isNaN(i)||!EMPLOYEES[i]) return;
-      EMPLOYEES[i].days = Math.max(0, Math.round(Number(e.target.value)||0));
+      var employee=EMPLOYEES[i], days=Math.max(0, Math.round(Number(e.target.value)||0));
+      if(employee.days===days)return;
+      employee.days=days;
+      if(employee.demoSuccessor&&employee.configured)employee.oneOffDays=days;
+      if(SCHEDULE.size)clearSchedulePreview('Leave days changed. Generate the schedule again before exporting.');
     }
   });
   document.getElementById('empTable').addEventListener('click', function(e){

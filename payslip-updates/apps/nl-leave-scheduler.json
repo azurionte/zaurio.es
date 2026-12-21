@@ -1,7 +1,7 @@
 {
   "app": "nl-leave-scheduler",
-  "version": "3.2.1",
-  "entry": "nl-leave-scheduler.html?v=3.2.1",
-  "updatedAt": "2026-12-21T13:55:00.9014546Z",
-  "notes": "Preloads the July 2027 NL demo roster change in every DBT installation. UK schedule generation remains fixed."
+  "version": "3.2.2",
+  "entry": "nl-leave-scheduler.html?v=3.2.2",
+  "updatedAt": "2026-12-21T14:02:44.2267043Z",
+  "notes": "NL Leave Scheduler 3.2.2 lets you edit leave days for any employee in a single plan, including the July replacement, without changing the preset."
 }
