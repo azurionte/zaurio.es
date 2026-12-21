@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NL Leave Scheduler V3.2</title>
+<title>NL Leave Scheduler V3.2.1</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root{
@@ -172,7 +172,7 @@
 </head>
 <body class="dbt-mini-app">
 <header>
-  <h1>NL Leave Scheduler V3.2</h1>
+  <h1>NL Leave Scheduler V3.2.1</h1>
   <div class="sub">NL annual leave planning with configurable sickness/LTS, Dutch holiday realism, review checks and split import files.</div>
 </header>
 
@@ -195,9 +195,9 @@
         <div class="section-wrap">
           <div id="demo2027Settings" hidden>
   <h3>2027 demo roster</h3>
-  <p>Vera stays on Julia’s team through 30 June. Her replacement starts on 1 July. Rosanne and Nienke each have 20 days instead of 25.</p>
+  <p>s’s team through 30 June. Her replacement starts on 1 July. Rosanne and Nienke each have 20 days instead of 25.</p>
   <div class="row cols3"><label>Replacement name <input id="demoSuccessorName" type="text" autocomplete="off"></label><label>Demo employee ID <input id="demoSuccessorId" type="text" autocomplete="off"></label><label>July–December leave days <input id="demoSuccessorDays" type="number" step="1" min="0" max="132"></label></div>
-  <p class="small">These details stay on this device. Leave them blank to preview with a placeholder. Enter all three and generate again before exporting July–December for iHCM. This preset only applies to the built-in demo roster.</p>
+  <p class="small">The demo preset is built in. Any edits stay on this device. Clear the fields to preview with a placeholder for this session. Enter all three and generate again before exporting July–December for iHCM. This preset only applies to the built-in demo roster.</p>
 </div>
 <div class="toolbar-row"><button class="btn primary" id="seedEmp" type="button">Load NL demo users</button><button class="btn" id="toggleManualEmp" type="button">Manual employee addition</button><button class="btn" id="loadEmpCsv" type="button">Load employees CSV</button><button class="btn" id="dlEmpTpl" type="button">Download template</button><span class="spacer"></span><button class="btn" id="clearEmp" type="button">Clear list</button></div>
           <input type="file" id="empCsvFile" accept=".csv" style="display:none">
@@ -645,6 +645,7 @@
   }
   function clearEmployees(){ EMPLOYEES=[]; clearSchedulePreview('Load employees to generate a schedule.'); renderEmpTable(); toast('Employees cleared.','warn'); }
   var DEMO_REPLACEMENT_KEY='dbt.nlLeave.demoReplacement2027';
+var DEFAULT_REPLACEMENT_2027=Object.freeze({name:'Fenna Dam',id:'34708-616',days:'25'});
 function demoReplacement(){
   var name=document.getElementById('demoSuccessorName').value.trim(), id=document.getElementById('demoSuccessorId').value.trim();
   var raw=document.getElementById('demoSuccessorDays').value.trim(), days=Number(raw);
@@ -652,12 +653,15 @@ function demoReplacement(){
   return {name:name,id:id,raw:raw,days:days,valid:!!name&&!!id&&!duplicate&&raw!==''&&Number.isInteger(days)&&days>=0&&days<=132};
 }
 function loadDemoReplacementSettings(){
-  try{
-    var p=JSON.parse(localStorage.getItem(DEMO_REPLACEMENT_KEY)||'{}');
-    document.getElementById('demoSuccessorName').value=p.name||'';
-    document.getElementById('demoSuccessorId').value=p.id||'';
-    document.getElementById('demoSuccessorDays').value=p.days==null?'':p.days;
-  }catch(e){}
+  var p={};
+  try{p=JSON.parse(localStorage.getItem(DEMO_REPLACEMENT_KEY)||'{}')||{};}catch(e){}
+  if(typeof p.name!=='string'||!p.name.trim())p=DEFAULT_REPLACEMENT_2027;
+  else if(p.name.trim().toLowerCase()===DEFAULT_REPLACEMENT_2027.name.toLowerCase()){
+    p={name:p.name,id:p.id||DEFAULT_REPLACEMENT_2027.id,days:p.days==null||p.days===''?DEFAULT_REPLACEMENT_2027.days:p.days};
+  }
+  document.getElementById('demoSuccessorName').value=p.name||'';
+  document.getElementById('demoSuccessorId').value=p.id||'';
+  document.getElementById('demoSuccessorDays').value=p.days==null?'':p.days;
   ['demoSuccessorName','demoSuccessorId','demoSuccessorDays'].forEach(function(id){
     document.getElementById(id).addEventListener('change',function(){
       var p=demoReplacement();
