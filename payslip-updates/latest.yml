@@ -1,9 +1,9 @@
-version: 5.0.68
+version: 5.0.69
 files:
-  - url: DemoBuildingToolsSetup-5.0.68.exe
-    sha512: akDdEYrCyMgBb1VIm06h6Xf0G8BeFXmei3ll5lioaZiIJUBab9JVogr8PyltYpI2cNSPngFxUkxzjKza6tV1Qw==
-    size: 101982992
-path: DemoBuildingToolsSetup-5.0.68.exe
-sha512: akDdEYrCyMgBb1VIm06h6Xf0G8BeFXmei3ll5lioaZiIJUBab9JVogr8PyltYpI2cNSPngFxUkxzjKza6tV1Qw==
-releaseNotes: 'GlobalView Demo Builder 0.1.2: simpler country dashboard, live annual peak simulator with random/manual tuning, local flag assets, year selector and due import reminders. Legacy projects remain available. Team synchronization is not enabled.'
-releaseDate: '2026-11-23T16:39:16.074Z'
+  - url: DemoBuildingToolsSetup-5.0.69.exe
+    sha512: Y3cBEauA8pMT15ULFL0kxkY1OEFEpvN5Uvic1l+XgNjaQApabWZZ4L0osGObog51jaaOYF5EDHPYH38L1wsbHw==
+    size: 101989352
+path: DemoBuildingToolsSetup-5.0.69.exe
+sha512: Y3cBEauA8pMT15ULFL0kxkY1OEFEpvN5Uvic1l+XgNjaQApabWZZ4L0osGObog51jaaOYF5EDHPYH38L1wsbHw==
+releaseNotes: Adds NL Recruitment Scheduler under iHCM Specific Tools. Build a monthly demo checklist from a list of names, then copy individual activities, effective exit dates, completion and comments columns to Excel.
+releaseDate: '2026-12-21T11:08:43.860Z'
