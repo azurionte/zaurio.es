@@ -1,9 +1,9 @@
-version: 5.0.70
+version: 5.0.71
 files:
-  - url: DemoBuildingToolsSetup-5.0.70.exe
-    sha512: hOgZRyfc+yskwAq9qZZUquFHSHV7GDJJTtyWhO12mqw21PvjHb9MAW6FrAutZMo7Qz0HVd6+HDgqtrh8LeDaWA==
-    size: 101990706
-path: DemoBuildingToolsSetup-5.0.70.exe
-sha512: hOgZRyfc+yskwAq9qZZUquFHSHV7GDJJTtyWhO12mqw21PvjHb9MAW6FrAutZMo7Qz0HVd6+HDgqtrh8LeDaWA==
-releaseNotes: 'Updates the iHCM leave schedulers. NL: dated 2027 demo roster changes and local replacement details. UK: fixes schedule generation after setting the 2027 date range.'
-releaseDate: '2026-12-21T13:46:45.936Z'
+  - url: DemoBuildingToolsSetup-5.0.71.exe
+    sha512: VHMsjincqJRqmtPDHJyy9EG38HV05vH6ucavIRjWgPPowcPQPxAsZpm2ikXSCn3H9ljfYJ02fHSycN2pOd52LA==
+    size: 101990783
+path: DemoBuildingToolsSetup-5.0.71.exe
+sha512: VHMsjincqJRqmtPDHJyy9EG38HV05vH6ucavIRjWgPPowcPQPxAsZpm2ikXSCn3H9ljfYJ02fHSycN2pOd52LA==
+releaseNotes: Preloads the July 2027 NL demo roster change in every DBT installation. UK schedule generation remains fixed.
+releaseDate: '2026-12-21T13:58:05.804Z'
