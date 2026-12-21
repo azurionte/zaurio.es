@@ -45,6 +45,23 @@
     .skip:focus{top:8px}
     [hidden]{display:none!important}
   </style>
+  <style>
+    textarea{width:100%;min-height:110px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
+    textarea:focus-visible,summary:focus-visible{outline:2px solid #90c6ff;outline-offset:3px}
+    .vacancies label{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+    .name-list{margin-top:16px}
+    .next-section{margin-top:16px}
+    .report-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .badge{display:inline-block;font-size:13px;font-weight:650;padding:2px 8px;border:1px solid #677b98;border-radius:20px;white-space:nowrap}
+    .badge-hired{color:#adf2cb;border-color:#487e60}
+    .badge-rejected,.badge-failed-probation{color:#ffc2cb;border-color:#9c5965}
+    .follow-up{color:#ffd69c}
+    .copy-details{margin-top:12px}
+    .copy-details summary{cursor:pointer;color:var(--accent)}
+    .copy-details textarea{margin-top:8px;font:12px/1.35 ui-monospace,Consolas,monospace;white-space:pre}
+    .day{font-variant-numeric:tabular-nums;white-space:nowrap}
+    .empty{color:var(--muted)}
+  </style>
   <script defer src="./scheduler.js"></script>
   <script defer src="./recruitment-ui.js"></script>
 </head>
@@ -53,34 +70,36 @@
   <header>
     <span class="eyebrow">iHCM · Netherlands · Demo data</span>
     <h1>NL Recruitment Scheduler</h1>
-    <p class="muted">Plan which stages fictional candidates reach in each recruitment cycle.</p>
+    <p class="muted">Build a recurring demo timeline: who applies, interviews, gets hired or leaves after probation.</p>
   </header>
   <main>
     <form class="panel" id="settings" aria-labelledby="settings-title">
-      <h2 id="settings-title">1. Configure the cycle</h2>
-      <p class="muted">Set the dates and how many times the same pattern should repeat.</p>
+      <h2 id="settings-title">1. Choose the demo period</h2>
+      <p class="muted">The monthly recruitment pattern repeats for the period you choose. Later events for these same candidates appear as follow-ups.</p>
       <div class="fields">
-        <label>First cycle starts<input id="start-date" type="date" required></label>
-        <label>Days per cycle<input id="cycle-days" type="number" min="1" max="366" step="1" value="28" required></label>
-        <label>Number of cycles<input id="cycle-count" type="number" min="1" max="52" step="1" value="3" required></label>
-        <label>Variation key <small>Reuse it for the same dates.</small><input id="seed" type="text" maxlength="100" value="NL demo 1" required></label>
+        <label>Start date<input id="start-date" type="date" min="1900-01-01" max="9999-12-31" required></label>
+        <label>Number of months<input id="months" type="number" min="1" max="24" step="1" value="12" required></label>
       </div>
-      <h2 id="vacancies-title">2. Set candidates per stage</h2>
-      <p class="muted" id="vacancies-help">Enter counts for one cycle. Each fictional candidate appears once, at the stage they reach.</p>
-      <div class="vacancies" id="vacancies" role="group" aria-labelledby="vacancies-title" aria-describedby="vacancies-help"></div>
-      <div class="button-row"><button type="submit" class="primary" id="generate" disabled>Generate preview</button></div>
+      <h2 id="vacancies-title">2. Set vacancies and names</h2>
+      <div class="vacancies" id="vacancies" role="group" aria-labelledby="vacancies-title"></div>
+      <label class="name-list" for="names">Candidate names <small id="names-help">Paste one demo name per line, or copy a single Excel column without its heading. Names stay in this window; nothing is saved or sent.</small></label>
+      <textarea id="names" rows="7" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="names-help names-count" required></textarea>
+      <p class="status muted" id="names-count" role="status" aria-atomic="true"></p>
+      <div class="button-row next-section"><button type="submit" class="primary" id="generate" disabled>Generate schedule</button></div>
       <p class="status error" id="error" role="alert"></p>
       <noscript>JavaScript must be enabled to generate a schedule.</noscript>
     </form>
     <section class="panel" aria-labelledby="preview-title">
       <div class="preview-head">
-        <h2 id="preview-title">3. Review the schedule</h2>
-        <button type="button" id="export" disabled>Download CSV</button>
+        <h2 id="preview-title">3. Review and copy to Excel</h2>
+        <button type="button" class="primary" id="copy" disabled>Copy for Excel</button>
       </div>
-      <p class="muted status" id="summary" role="status">Generate a preview to see demo candidates here.</p>
+      <p class="muted status" id="summary" role="status">Generate a schedule to see candidate events here.</p>
+      <p class="muted" id="preview-help" hidden>Each line is an event, so the same candidate can appear in several months. “Effective exit” is separate from the date a failed probation is recorded.</p>
+      <p class="muted" id="copy-status" role="status" aria-atomic="true"></p>
       <div class="table-wrap" id="table-wrap" role="region" aria-label="Recruitment schedule" tabindex="0" hidden>
         <table aria-label="Generated schedule">
-          <thead><tr><th scope="col">Cycle</th><th scope="col">Candidate</th><th scope="col">Vacancy</th><th scope="col">Stage reached</th><th scope="col">Applied on</th><th scope="col">Stage date</th></tr></thead>
+          <thead><tr><th scope="col">Month</th><th scope="col">Event date</th><th scope="col">Candidate</th><th scope="col">Vacancy</th><th scope="col">Action</th><th scope="col">Effective exit</th><th scope="col">Follow-up</th></tr></thead>
           <tbody id="results"></tbody>
         </table>
       </div>
@@ -89,7 +108,13 @@
         <p id="page" role="status"></p>
         <button type="button" id="next">Next page</button>
       </div>
-      <p class="muted">The CSV includes every generated row. It is for demo planning, not an iHCM import file. Up to 10,000 candidates per schedule.</p>
+      <details class="copy-details" id="copy-details" hidden>
+        <summary>Select Excel data manually</summary>
+        <label for="excel-data" class="muted">Tab-separated data. Copy all rows, then paste into cell A1 in Excel.</label>
+        <textarea id="excel-data" rows="5" spellcheck="false" readonly></textarea>
+        <button type="button" id="select-data">Select all rows</button>
+      </details>
+      <p class="muted next-section">The copied table includes every row, including later follow-ups. This is a demo plan, not an iHCM import.</p>
     </section>
   </main>
 </body>

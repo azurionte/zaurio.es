@@ -1,75 +1,87 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {generateSchedule,toCsv,DEFAULT_VACANCIES,DEFAULT_STAGES} = require("../mini-apps/scheduler.js");
+const {generateSchedule,toTsv,DEFAULT_VACANCIES,countRequiredNames} = require("../mini-apps/scheduler.js");
 
-const options = overrides => ({startDate:"2028-02-26", cycleDays:7, cycles:3, seed:"Amsterdam",...overrides});
+const labels = count => Array.from({length:count}, (_, index) => "Candidate " + (index+1));
+const schedule = overrides => generateSchedule({startDate:"2027-10-31",names:labels(50),months:12,...overrides});
 
-test("repeats the configured distribution, has unique synthetic IDs, and no contact details", () => {
-  const rows = generateSchedule(options());
-  assert.equal(new Set(rows.map(r => r.candidateId)).size, rows.length);
-  assert.deepEqual([...new Set(rows.map(r => r.vacancy))],[
-    "Service Desk","Product Manager","Allround Medewerker Magazine"
-  ]);
-  assert.equal(rows.every(r => /^NL-DEMO-/.test(r.candidateId) && !("email" in r)), true);
-  for (let cycle=1; cycle<=3; cycle++) {
-    for (const {title,counts} of DEFAULT_VACANCIES) {
-      DEFAULT_STAGES.forEach((stage,index) => {
-        assert.equal(rows.filter(r => r.cycle===cycle && r.vacancy===title && r.stage===stage).length,counts[index]);
-      });
-    }
+test("uses 21 names in twelve months and opens 2,1,3,1 applications per four-month cycle", () => {
+  const {rows,requiredNames,usedNames,unusedNames} = schedule();
+  assert.equal(requiredNames,21);
+  assert.equal(usedNames,21);
+  assert.equal(unusedNames,29);
+  assert.equal(rows.length,12*4 + 9*2);
+  const started = rows.filter(row => row.action==="Applied");
+  assert.deepEqual(started.map(row=>row.candidate),labels(21));
+  const monthCounts = started.reduce((counts,row)=>counts.set(row.month,(counts.get(row.month)||0)+1),new Map());
+  assert.deepEqual([...monthCounts.values()],[2,1,3,1,2,1,3,1,2,1,3,1]);
+  assert.equal(rows.filter(row=>row.action==="Hired").length,12);
+  assert.equal(rows.filter(row=>row.action==="Rejected").length,9);
+  assert.equal(countRequiredNames(24),42);
+});
+
+test("keeps every candidate's vacancy and rotates the advancing and alternative vacancy slots", () => {
+  const {rows} = schedule();
+  const grouped = Map.groupBy(rows,row=>row.candidate);
+  const hired = rows.filter(row=>row.action==="Hired");
+  assert.deepEqual(hired.map(row=>row.vacancy),Array.from({length:12},(_,i)=>DEFAULT_VACANCIES[i%3]));
+  for (const timeline of grouped.values()) {
+    assert.equal(new Set(timeline.map(row=>row.vacancy)).size,1);
+    assert.deepEqual(timeline.map(row=>row.action),timeline.length===4?["Applied","Interview","Hired","Failed probation"]:["Applied","Rejected"]);
   }
-});
-
-test("the seed is reproducible and can vary dates without changing the configured slots", () => {
-  const baseline = generateSchedule(options());
-  assert.deepEqual(baseline, generateSchedule(options()));
-  const alternative = generateSchedule(options({seed:"Utrecht"}));
-  assert.notDeepEqual(baseline,alternative);
-  assert.deepEqual(baseline.map(r => r.candidateId),alternative.map(r => r.candidateId));
-});
-
-test("uses UTC cycle dates, crossing a leap day correctly, including one-day cycles", () => {
-  const rows = generateSchedule(options({startDate:"2028-02-28",cycleDays:1}));
-  assert.deepEqual([...new Set(rows.map(r => r.stageDate))],["2028-02-28","2028-02-29","2028-03-01"]);
-  assert.ok(rows.every(r => r.applicationDate===r.stageDate));
-  assert.ok(generateSchedule(options()).every(r => r.applicationDate<=r.stageDate && (r.stage!=="Applied" || r.applicationDate===r.stageDate)));
-  for (const row of generateSchedule(options({startDate:"2027-03-27"}))) {
-    const expectedStart = Date.UTC(2027,2,27) + (row.cycle-1)*7*86400000;
-    assert.ok(Date.parse(row.applicationDate)>=expectedStart && Date.parse(row.stageDate)<expectedStart+7*86400000);
+  for (const current of Map.groupBy(rows.filter(row=>row.action==="Applied"),row=>row.month).values()) {
+    assert.equal(new Set(current.map(row=>row.vacancy)).size,current.length);
   }
+  const rejectedVacancies = new Set(rows.filter(row => row.action==="Rejected").map(row => row.vacancy));
+  assert.equal(rejectedVacancies.size,3);
 });
 
-test("supports edited titles, custom stages, and zero counts", () => {
-  const rows = generateSchedule(options({stages:["New","Review"],vacancies:[{title:"Warehouse",counts:[0,1]}]}));
-  assert.equal(rows.length,3);
-  assert.ok(rows.every(r => r.vacancy==="Warehouse" && r.stage==="Review"));
-  assert.deepEqual(generateSchedule(options({stages:["New"],vacancies:[{title:"Warehouse",counts:[0]}]})),[]);
+test("calendar dates cross years, preserve the chosen day after a short month, and use the 20th as a separate effective date", () => {
+  const {rows} = schedule({startDate:"2027-12-31",months:2,names:labels(3)});
+  const first = rows.filter(row=>row.candidate==="Candidate 1");
+  assert.deepEqual(first.map(row=>row.date),["2027-12-31","2028-01-31","2028-02-29","2028-03-31"]);
+  assert.deepEqual(first.map(row=>row.effectiveDate),["","","","2028-04-20"]);
+  assert.deepEqual(first.map(row=>row.followUp),[false,false,true,true]);
+  const third = rows.filter(row=>row.candidate==="Candidate 3");
+  assert.deepEqual(third.map(row=>row.date),["2028-01-31","2028-02-29","2028-03-31","2028-04-30"]);
+  assert.equal(third[3].effectiveDate,"2028-05-20");
+  assert.deepEqual(rows.filter(row=>row.date==="2028-01-31").map(row=>row.action),["Interview","Rejected","Applied"]);
+  assert.ok(rows.every(row=>row.date>="2027-12-31"));
+  const nonLeap = schedule({startDate:"2026-01-31",months:1,names:labels(2)});
+  assert.equal(nonLeap.rows.find(row=>row.action==="Interview").date,"2026-02-28");
 });
 
-test("rejects malformed or oversized input without normalising dates", () => {
-  for (const data of [
-    {startDate:"2026-02-30"},
-    {startDate:"2026-13-01"},
-    {startDate:"9999-12-30"},
-    {startDate:"22-02-2002"},
-    {cycleDays:0},
-    {cycles:53},
-    {stages:["A"," a "]},
-    {stages:Array(1)},
-    {vacancies:Array(1)},
-    {vacancies:[{title:"",counts:[0,0,0,0,0,0]}]},
-    {vacancies:[{title:"A",counts:[1]}]},
-    {vacancies:[{title:"A",counts:Array(6)}]},
-    {vacancies:[{title:"A",counts:[-1,0,0,0,0,0]}]},
-    {vacancies:[{title:"A",counts:[0,0,0.5,0,0,0]}]},
-    {vacancies:[{title:"A",counts:[500,500,500,500,500,500]}],cycles:52}
-  ]) assert.throws(() => generateSchedule(options(data)));
+test("separates late contractual effects from follow-up actions and finishes the final cohorts", () => {
+  const {rows} = schedule({startDate:"2026-01-31",months:4});
+  const firstEnd = rows.find(row=>row.candidate==="Candidate 1"&&row.action==="Failed probation");
+  assert.equal(firstEnd.date,"2026-04-30");
+  assert.equal(firstEnd.effectiveDate,"2026-05-20");
+  assert.equal(firstEnd.followUp,false);
+  assert.ok(rows.filter(row=>row.date>="2026-05-01").every(row=>row.followUp));
+  assert.ok(rows.some(row=>row.date==="2026-07-31"&&row.followUp));
+  assert.equal(rows.filter(row=>row.action==="Failed probation").length,4);
 });
 
-test("CSV has a stable schema and protects custom labels from spreadsheet formulas", () => {
-  const csv = toCsv([{candidateId:"NL-DEMO-1",vacancy:'=example("A,B")',stage:"@SUM",applicationDate:"2028-02-28",stageDate:"2028-03-01",cycle:1}]);
-  assert.ok(csv.startsWith("\uFEFFCandidate ID,Vacancy,Stage,Application date,Stage date,Cycle\r\n"));
-  assert.ok(csv.includes( "'=example(\"\"A,B\"\")" ));
-  assert.ok(csv.includes(",'@SUM,2028-02-28,2028-03-01,1\r\n"));
+test("trims and omits blank names, refuses duplicates, and reports shortages without reusing names", () => {
+  const out = schedule({months:1,names:["  Eva Janssen  ","", " Amir Visser ","Noor de Jong"]});
+  assert.deepEqual(out.rows.filter(row=>row.action==="Applied").map(row=>row.candidate),["Eva Janssen","Amir Visser"]);
+  assert.equal(out.unusedNames,1);
+  assert.throws(() => schedule({months:1,names:["Eva Janssen"," eva   JANSSEN "]}),/Duplicate candidate name/);
+  assert.throws(() => schedule({months:1,names:["Eva Janssen"]}),error=>error.requiredNames===2&&error.availableNames===1);
+  assert.throws(() => schedule({startDate:"2026-02-29"}),/valid start date/);
+  assert.throws(() => schedule({months:25}),/1 and 24 months/);
+  assert.throws(() => schedule({startDate:"9999-10-01",months:1}),/9999/);
+  assert.throws(() => schedule({vacancies:["A","a","B"]}),/Duplicate vacancy/);
+});
+
+test("Excel TSV has fixed columns, no control characters within cells, and spreadsheet formulas as plain text", () => {
+  const output = toTsv([{month:"2027-12",date:"2027-12-31",candidate:"  =NOW()",vacancy:"\t＋cmd\n",action:"Hired",effectiveDate:"",followUp:true}]);
+  const [header,line] = output.split("\r\n");
+  assert.equal(header,"Month\tDate\tCandidate\tVacancy\tAction\tEffective date\tFollow-up");
+  const parts=line.split("\t");
+  assert.equal(parts.length,7);
+  assert.equal(parts[2],"'  =NOW()");
+  assert.equal(parts[3],"' ＋cmd ");
+  assert.equal(parts[6],"Yes");
 });
