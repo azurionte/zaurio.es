@@ -61,6 +61,10 @@
     .copy-details textarea{margin-top:8px;font:12px/1.35 ui-monospace,Consolas,monospace;white-space:pre}
     .day{font-variant-numeric:tabular-nums;white-space:nowrap}
     .empty{color:var(--muted)}
+    .checklist{min-width:1100px}
+    .checklist th:first-child,.checklist th:nth-child(2){white-space:nowrap}
+    .checklist td:nth-child(6){min-width:230px}
+    .checklist .badge{white-space:normal;line-height:1.35}
   </style>
   <script defer src="./scheduler.js"></script>
   <script defer src="./recruitment-ui.js"></script>
@@ -70,12 +74,12 @@
   <header>
     <span class="eyebrow">iHCM · Netherlands · Demo data</span>
     <h1>NL Recruitment Scheduler</h1>
-    <p class="muted">Build a recurring demo timeline: who applies, interviews, gets hired or leaves after probation.</p>
+    <p class="muted">Create a monthly checklist your demo team can follow in iHCM.</p>
   </header>
   <main>
     <form class="panel" id="settings" aria-labelledby="settings-title">
       <h2 id="settings-title">1. Choose the demo period</h2>
-      <p class="muted">The monthly recruitment pattern repeats for the period you choose. Later events for these same candidates appear as follow-ups.</p>
+      <p class="muted">The monthly recruitment pattern repeats for the period you choose. Later tasks for these same candidates appear as follow-ups.</p>
       <div class="fields">
         <label>Start date<input id="start-date" type="date" min="1900-01-01" max="9999-12-31" required></label>
         <label>Number of months<input id="months" type="number" min="1" max="24" step="1" value="12" required></label>
@@ -91,15 +95,15 @@
     </form>
     <section class="panel" aria-labelledby="preview-title">
       <div class="preview-head">
-        <h2 id="preview-title">3. Review and copy to Excel</h2>
+        <h2 id="preview-title">3. Review the operator checklist</h2>
         <button type="button" class="primary" id="copy" disabled>Copy for Excel</button>
       </div>
-      <p class="muted status" id="summary" role="status">Generate a schedule to see candidate events here.</p>
-      <p class="muted" id="preview-help" hidden>Each line is an event, so the same candidate can appear in several months. “Effective exit” is separate from the date a failed probation is recorded.</p>
+      <p class="muted status" id="summary" role="status">Generate a schedule to see the checklist here.</p>
+      <p class="muted" id="preview-help" hidden>Each row is one task to carry out in iHCM. The same candidate can appear again for a later task. The planned date tells you when to act; a failed probation can have a separate effective exit date.</p>
       <p class="muted" id="copy-status" role="status" aria-atomic="true"></p>
       <div class="table-wrap" id="table-wrap" role="region" aria-label="Recruitment schedule" tabindex="0" hidden>
-        <table aria-label="Generated schedule">
-          <thead><tr><th scope="col">Month</th><th scope="col">Event date</th><th scope="col">Candidate</th><th scope="col">Vacancy</th><th scope="col">Action</th><th scope="col">Effective exit</th><th scope="col">Follow-up</th></tr></thead>
+        <table aria-label="Generated operator checklist" class="checklist">
+          <thead><tr><th scope="col">Month</th><th scope="col">Planned Date</th><th scope="col">Activity</th><th scope="col">Candidate</th><th scope="col">Vacancy</th><th scope="col">Details</th><th scope="col">Effective Exit Date</th><th scope="col">Follow-up</th><th scope="col">Completed</th><th scope="col">Comments</th></tr></thead>
           <tbody id="results"></tbody>
         </table>
       </div>
@@ -114,7 +118,7 @@
         <textarea id="excel-data" rows="5" spellcheck="false" readonly></textarea>
         <button type="button" id="select-data">Select all rows</button>
       </details>
-      <p class="muted next-section">The copied table includes every row, including later follow-ups. This is a demo plan, not an iHCM import.</p>
+      <p class="muted next-section">Copy the entire checklist into Excel, then use Completed and Comments to track each task. This is a demo checklist, not an iHCM import.</p>
     </section>
   </main>
 </body>

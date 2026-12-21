@@ -138,15 +138,35 @@
     return text;
   }
 
+  function taskDetails(row) {
+    switch (row?.action) {
+      case ACTION.applied:
+        return {activity:"Add Candidate",detail:"Create an application for this vacancy. Leave the candidate at Applied."};
+      case ACTION.interview:
+        return {activity:"Move one step in recruitment",detail:"Move the candidate from Applied to Interview."};
+      case ACTION.hired:
+        return {activity:"Hire Candidate",detail:"Move the candidate from Interview to Hired."};
+      case ACTION.rejected:
+        return {activity:"Reject Candidate",detail:"Move the candidate from Applied to Rejected."};
+      case ACTION.probation:
+        return {activity:"Record Failed Probation",detail:"Record the failed probation on the planned date. Use the Effective Exit Date as the contractual exit date."};
+      default:
+        throw new RangeError("Unknown recruitment activity.");
+    }
+  }
+
   function toTsv(rows) {
-    const header = "Month\tDate\tCandidate\tVacancy\tAction\tEffective date\tFollow-up";
-    const lines = rows.map(row => [
-      row.month,row.date,row.candidate,row.vacancy,row.action,row.effectiveDate,row.followUp?"Yes":"No"
-    ].map(spreadsheetCell).join("\t"));
+    const header = "Month\tPlanned Date\tActivity\tCandidate\tVacancy\tDetails\tEffective Exit Date\tFollow-up\tCompleted\tComments";
+    const lines = rows.map(row => {
+      const {activity,detail} = taskDetails(row);
+      return [
+        row.month,row.date,activity,row.candidate,row.vacancy,detail,row.effectiveDate,row.followUp?"Yes":"No","",""
+      ].map(spreadsheetCell).join("\t");
+    });
     return [header,...lines].join("\r\n");
   }
 
-  const api = Object.freeze({generateSchedule,toTsv,DEFAULT_VACANCIES,countRequiredNames});
+  const api = Object.freeze({generateSchedule,toTsv,taskDetails,DEFAULT_VACANCIES,countRequiredNames});
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.NLRecruitmentScheduler = api;
 })(typeof globalThis === "object" ? globalThis : undefined);

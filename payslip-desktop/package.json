@@ -1,6 +1,6 @@
 {
   "name": "payslip-desktop",
-  "version": "5.0.68",
+  "version": "5.0.69",
   "main": "main.js",
   "description": "Demo Building Tools desktop app for ADP demo document preparation",
   "author": "Maximiliano Robles",
@@ -36,7 +36,7 @@
       "url": "https://zaurio.es/payslip-updates/"
     },
     "releaseInfo": {
-      "releaseNotes": "GlobalView Demo Builder 0.1.2: simpler country dashboard, live annual peak simulator with random/manual tuning, local flag assets, year selector and due import reminders. Legacy projects remain available. Team synchronization is not enabled."
+      "releaseNotes": "Adds NL Recruitment Scheduler under iHCM Specific Tools. Build a monthly demo checklist from a list of names, then copy individual activities, effective exit dates, completion and comments columns to Excel."
     },
     "nsis": {
       "perMachine": false,

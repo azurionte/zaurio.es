@@ -81,14 +81,18 @@
       const tr = document.createElement('tr');
       cell(tr, row.month, 'day');
       cell(tr, row.date, 'day');
-      cell(tr, row.candidate);
-      cell(tr, row.vacancy);
+      const task = engine.taskDetails(row);
       const action = document.createElement('span');
       action.className = 'badge badge-' + row.action.toLowerCase().replace(/[^a-z]+/g, '-');
-      action.textContent = row.action;
+      action.textContent = task.activity;
       cell(tr, '').append(action);
+      cell(tr, row.candidate);
+      cell(tr, row.vacancy);
+      cell(tr, task.detail);
       cell(tr, row.effectiveDate || '—', row.effectiveDate ? 'day' : 'empty');
       cell(tr, row.followUp ? 'After period' : '—', row.followUp ? 'follow-up' : 'empty');
+      cell(tr, '');
+      cell(tr, '');
       fragment.append(tr);
     }
     tbody.replaceChildren(fragment);
@@ -137,7 +141,7 @@
       rows = result.rows;
       excelData.value = engine.toTsv(rows);
       const later = rows.filter(row => row.followUp).length;
-      summary.textContent = rows.length + ' scheduled events for ' + result.usedNames + (result.usedNames === 1 ? ' candidate.' : ' candidates.')
+      summary.textContent = rows.length + ' planned tasks for ' + result.usedNames + (result.usedNames === 1 ? ' candidate.' : ' candidates.')
         + (later ? ' ' + later + (later === 1 ? ' follow-up falls' : ' follow-ups fall') + ' after the selected period.' : '')
         + (result.unusedNames ? ' ' + result.unusedNames + (result.unusedNames === 1 ? ' name was not used.' : ' names were not used.') : '');
       error.textContent = '';
