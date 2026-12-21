@@ -1,9 +1,9 @@
-version: 5.0.71
+version: 5.0.72
 files:
-  - url: DemoBuildingToolsSetup-5.0.71.exe
-    sha512: VHMsjincqJRqmtPDHJyy9EG38HV05vH6ucavIRjWgPPowcPQPxAsZpm2ikXSCn3H9ljfYJ02fHSycN2pOd52LA==
-    size: 101990783
-path: DemoBuildingToolsSetup-5.0.71.exe
-sha512: VHMsjincqJRqmtPDHJyy9EG38HV05vH6ucavIRjWgPPowcPQPxAsZpm2ikXSCn3H9ljfYJ02fHSycN2pOd52LA==
-releaseNotes: Preloads the July 2027 NL demo roster change in every DBT installation. UK schedule generation remains fixed.
-releaseDate: '2026-12-21T13:58:05.804Z'
+  - url: DemoBuildingToolsSetup-5.0.72.exe
+    sha512: JtVDDZjqqAOyuTyl2reeeNIl6dveAsB+lB4fbTBXBOX+nkmTYMAUf+TZU41zX+gzcHaV944pdqfsCNbN8EjeWw==
+    size: 101990946
+path: DemoBuildingToolsSetup-5.0.72.exe
+sha512: JtVDDZjqqAOyuTyl2reeeNIl6dveAsB+lB4fbTBXBOX+nkmTYMAUf+TZU41zX+gzcHaV944pdqfsCNbN8EjeWw==
+releaseNotes: NL Leave Scheduler 3.2.2 lets you edit leave days for any employee in a single plan, including the July replacement, without changing the preset.
+releaseDate: '2026-12-21T14:06:25.166Z'
