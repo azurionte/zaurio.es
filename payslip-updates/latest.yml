@@ -1,9 +1,9 @@
-version: 5.0.73
+version: 5.0.74
 files:
-  - url: DemoBuildingToolsSetup-5.0.73.exe
-    sha512: FdtOb11X05DydzbJyOpdLgZ34GaROYodXN55bOnL+S/S/6ieYxSMK1DkH39btDd1/CHgdJkmlg6Rt2elPI1OjQ==
-    size: 101992018
-path: DemoBuildingToolsSetup-5.0.73.exe
-sha512: FdtOb11X05DydzbJyOpdLgZ34GaROYodXN55bOnL+S/S/6ieYxSMK1DkH39btDd1/CHgdJkmlg6Rt2elPI1OjQ==
-releaseNotes: NL Leave Scheduler 3.2.3 adds the repeating January and July long-term sickness cycle, a return-and-start checklist, and editable saved choices.
-releaseDate: '2026-12-22T13:11:28.077Z'
+  - url: DemoBuildingToolsSetup-5.0.74.exe
+    sha512: 9qMfnXYZCoNSchNarucZoJ190gJVTt/NGk1WgzlWw1ZQ2Jat/01wIKXpNLa0izNgcwcEc/Ouns3BLLPMQKfkrQ==
+    size: 101993142
+path: DemoBuildingToolsSetup-5.0.74.exe
+sha512: 9qMfnXYZCoNSchNarucZoJ190gJVTt/NGk1WgzlWw1ZQ2Jat/01wIKXpNLa0izNgcwcEc/Ouns3BLLPMQKfkrQ==
+releaseNotes: NL Leave Scheduler 3.2.4 uses only saved long-term sickness picks or a local rotation preset, never unrelated people from the demo roster.
+releaseDate: '2026-12-22T14:40:51.535Z'
