@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NL Leave Scheduler V3.2.4</title>
+<title>NL Leave Scheduler V3.2.5</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root{
@@ -189,7 +189,7 @@
 </head>
 <body class="dbt-mini-app">
 <header>
-  <h1>NL Leave Scheduler V3.2.4</h1>
+  <h1>NL Leave Scheduler V3.2.5</h1>
   <div class="sub">NL annual leave planning with configurable sickness/LTS, Dutch holiday realism, review checks and split import files.</div>
 </header>
 
@@ -249,16 +249,22 @@
           <div class="lts-setup">
             <label for="ltsPresetFile"><strong>Load your saved cycle</strong></label>
             <input id="ltsPresetFile" type="file" accept=".json,application/json" aria-describedby="ltsFileHelp">
-            <p class="small" id="ltsFileHelp">Choose a preset once. The same people swap roles every year. Saved only on this device.</p>
+            <p class="small" id="ltsFileHelp">The named demo cycle is preselected. Load your own preset to replace the four choices on this device.</p>
             <p class="small" id="ltsPresetStatus" role="status"></p>
           </div>
           <details class="lts-setup">
             <summary>Change people</summary>
+            <p class="small">Only the four selections below appear in the checklist. The menus list other people from your roster so you can change a selection.</p>
             <div class="row cols2">
               <label><span>January · Person A</span><select id="ltsJanA" class="lts-person"></select></label>
               <label><span>January · Person B</span><select id="ltsJanB" class="lts-person"></select></label>
               <label><span>July · Person C</span><select id="ltsJulA" class="lts-person"></select></label>
               <label><span>July · Person D</span><select id="ltsJulB" class="lts-person"></select></label>
+            </div>
+            <div class="toolbar-row">
+              <button type="button" class="btn" id="useNamedDemoLts">Use default demo cycle</button>
+              <button type="button" class="btn" id="restorePreviousLts" hidden>Restore previous choices</button>
+              <button type="button" class="btn" id="clearSavedLts">Clear saved rotation</button>
             </div>
           </details>
           <details class="lts-setup">
@@ -559,24 +565,42 @@
   var LTS_REFERENCE_YEAR=2025;
   var LTS_REFERENCE_START='b';
   var LTS_SLOTS={ltsJanA:['jan','a'],ltsJanB:['jan','b'],ltsJulA:['jul','a'],ltsJulB:['jul','b']};
+  // This is the named demonstration scenario, not the general employee roster.
+  var LTS_NAMED_DEMO={
+    january:{a:{ref:'id:34708-77',label:'Arnold Pompen'},b:{ref:'id:34708-413',label:'Carissa Johnson'}},
+    july:{c:{ref:'name:Femke van der Laan',label:'Femke van der Laan'},d:{ref:'id:34708-410',label:'Christina Wong'}}
+  };
+  function withNamedDemoLts(st){
+    var next=ltsStateFromPreset(JSON.stringify(LTS_NAMED_DEMO),st);
+    next.namedDemoVersion=1;
+    delete next.demoDefaultSuppressed;
+    delete next.demoAuto;
+    return next;
+  }
   function ltsRefs(st){ return [st.jan.a,st.jan.b,st.jul.a,st.jul.b]; }
   function ensureLtsRotationState(){
     if(!window.LTS_ROTATIONS){
       window.LTS_ROTATIONS={enabled:true,timingMode:'standard',jan:{a:'',b:'',baseYear:LTS_REFERENCE_YEAR,baseActive:LTS_REFERENCE_START},jul:{a:'',b:'',baseYear:LTS_REFERENCE_YEAR,baseActive:LTS_REFERENCE_START}};
-      try{
-        var saved=JSON.parse(localStorage.getItem(LTS_STORAGE_KEY)||'null');
-        if(saved && saved.jan && saved.jul){
-          // Remove only the recognizable old generic choices, not a user's own selections.
-          var oldDefaults=legacyDemoLtsRefs();
-          var exactLegacy=oldDefaults.length===4 && ltsRefs(saved).every(function(ref,index){return ref===oldDefaults[index];});
-          var legacyAutoTiming=exactLegacy && saved.jan.baseActive==='a' && saved.jul.baseActive==='a' && Number(saved.jan.baseYear)===Number(saved.jul.baseYear);
-          var removeGeneric=exactLegacy && (saved.demoAuto===true || (!saved.timingMode && legacyAutoTiming));
-          if(removeGeneric){saved.jan.a=saved.jan.b=saved.jul.a=saved.jul.b='';}
-          if(!saved.timingMode) saved.timingMode=removeGeneric||ltsRefs(saved).every(function(ref){return !ref;})?'standard':'custom';
-          delete saved.demoAuto;
-          window.LTS_ROTATIONS=saved;
+      var saved=null;
+      try{saved=JSON.parse(localStorage.getItem(LTS_STORAGE_KEY)||'null');}catch(e){}
+      if(saved&&saved.jan&&saved.jul){
+        var oldDefaults=legacyDemoLtsRefs();
+        var exactLegacy=oldDefaults.length===4 && ltsRefs(saved).every(function(ref,index){return ref===oldDefaults[index];});
+        var oldStartingPhase=saved.jan.baseActive==='a' && saved.jul.baseActive==='a' && Number(saved.jan.baseYear)===Number(saved.jul.baseYear);
+        var exactStandardLegacy=exactLegacy && (saved.timingMode==='standard'||(!saved.timingMode&&oldStartingPhase));
+        var empty= ltsRefs(saved).every(function(ref){return !ref;});
+        var migrate=saved.enabled!==false && saved.timingMode!=='custom' && !saved.namedDemoVersion && !saved.demoDefaultSuppressed &&
+          (empty || saved.demoAuto===true || exactStandardLegacy);
+        if(migrate){
+          if(!empty)saved.previousRotation={jan:Object.assign({},saved.jan),jul:Object.assign({},saved.jul),timingMode:saved.timingMode||'custom'};
+          saved=withNamedDemoLts(saved);
+          try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(saved));}catch(e){}
         }
-      }catch(e){}
+        if(!saved.timingMode) saved.timingMode=empty?'standard':'custom';
+        window.LTS_ROTATIONS=saved;
+      }else{
+        window.LTS_ROTATIONS=withNamedDemoLts(window.LTS_ROTATIONS);
+      }
     }
     return window.LTS_ROTATIONS;
   }
@@ -668,6 +692,7 @@
     document.getElementById('ltsJanBaseActive').value=st.jan.baseActive||LTS_REFERENCE_START;
     document.getElementById('ltsJulBaseActive').value=st.jul.baseActive||LTS_REFERENCE_START;
     document.getElementById('ltsRotationsEnabled').checked=st.enabled!==false;
+    document.getElementById('restorePreviousLts').hidden=!st.previousRotation;
     renderLtsRotationPreview();
   }
   function ltsStateFromPreset(raw,st){
@@ -687,9 +712,41 @@
     var l=Object.assign({},st.jul,{a:entries[2].ref,b:entries[3].ref,aLabel:entries[2].label,bLabel:entries[3].label});
     return Object.assign({},st,{timingMode:'standard',jan:j,jul:l});
   }
+  function saveNamedDemoChoice(restore){
+    var current=ensureLtsRotationState(),saved=current.previousRotation,next;
+    if(restore){
+      if(!saved || !window.confirm('Replace the current selection with the four choices saved before the demo update?'))return;
+      next=Object.assign({},current,{jan:saved.jan,jul:saved.jul,timingMode:saved.timingMode,namedDemoVersion:1});
+      delete next.previousRotation;
+    }else{
+      if(ltsRefs(current).some(Boolean)&&!window.confirm('Replace the current four selections with the default demo cycle?'))return;
+      next=withNamedDemoLts(current);
+    }
+    var status=document.getElementById('ltsPresetStatus');
+    try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(next));}
+    catch(e){status.textContent='This device could not save the selection. Your choices are unchanged.';return;}
+    window.LTS_ROTATIONS=next;
+    renderLtsConfigList();
+    status.textContent=restore?'Previous choices restored.':'Default demo cycle saved.';
+  }
+  function clearSavedLts(){
+    if(!window.confirm('Clear the four saved people? This does not change annual leave, short-term sickness or the demo roster.'))return;
+    var current=ensureLtsRotationState();
+    var next=Object.assign({},current,{
+      demoDefaultSuppressed:true,
+      jan:{a:'',b:'',baseYear:current.jan.baseYear,baseActive:current.jan.baseActive},
+      jul:{a:'',b:'',baseYear:current.jul.baseYear,baseActive:current.jul.baseActive}
+    });
+    var status=document.getElementById('ltsPresetStatus');
+    try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(next));}
+    catch(e){status.textContent='This device could not clear the saved people. Your choices are unchanged.';return;}
+    window.LTS_ROTATIONS=next;
+    renderLtsConfigList();
+    status.textContent='Saved people cleared. Load a preset or choose the four people.';
+  }
   function importLtsPreset(){
     var input=document.getElementById('ltsPresetJson'),status=document.getElementById('ltsPresetStatus'),next;
-    try{next=ltsStateFromPreset(input.value,ensureLtsRotationState());}
+    try{next=ltsStateFromPreset(input.value,ensureLtsRotationState());next.namedDemoVersion=1;}
     catch(e){status.textContent=e.message;return;}
     try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(next));}
     catch(e){status.textContent='This device could not save the preset. Your previous choices are unchanged.';return;}
@@ -1580,6 +1637,9 @@ function seedEmployees(){
     document.getElementById('toggleAdvanced').addEventListener('click',function(){document.getElementById('advancedWrap').classList.toggle('show');});
     document.getElementById('copySicknessBtn').addEventListener('click',copySicknessTable);document.getElementById('copySicknessBtn2').addEventListener('click',copySicknessTable);
     document.getElementById('applyLtsPreset').addEventListener('click',importLtsPreset);
+    document.getElementById('clearSavedLts').addEventListener('click',clearSavedLts);
+    document.getElementById('useNamedDemoLts').addEventListener('click',function(){saveNamedDemoChoice(false);});
+    document.getElementById('restorePreviousLts').addEventListener('click',function(){saveNamedDemoChoice(true);});
     document.getElementById('ltsPresetFile').addEventListener('change',function(){
       var picker=this,file=picker.files[0],status=document.getElementById('ltsPresetStatus');
       if(!file)return;

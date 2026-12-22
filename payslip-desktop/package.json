@@ -1,6 +1,6 @@
 {
   "name": "payslip-desktop",
-  "version": "5.0.74",
+  "version": "5.0.75",
   "main": "main.js",
   "description": "Demo Building Tools desktop app for ADP demo document preparation",
   "author": "Maximiliano Robles",
@@ -36,7 +36,7 @@
       "url": "https://zaurio.es/payslip-updates/"
     },
     "releaseInfo": {
-      "releaseNotes": "NL Leave Scheduler 3.2.4 uses only saved long-term sickness picks or a local rotation preset, never unrelated people from the demo roster."
+      "releaseNotes": "NL Leave Scheduler 3.2.5 opens on the named demo cycle. January and July repeat automatically, and the four choices remain editable."
     },
     "nsis": {
       "perMachine": false,

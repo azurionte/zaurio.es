@@ -9,14 +9,14 @@ const source = fs.readFileSync(path.join(__dirname, '../mini-apps/nl-leave-sched
 const served = fs.readFileSync(path.join(__dirname, '../../payslip-updates/apps/nl-leave-scheduler.html'), 'utf8');
 const model = source.slice(source.indexOf('  var LTS_STORAGE_KEY='), source.indexOf('  function addEmployee(){'));
 
-function harness(saved) {
-  const people = ['A','B','C','D'].map((name,i)=>({name, id:String(i+1)}));
+function harness(saved, seed=true,knownDefaults=false) {
+  const people = ['A','B','C','D'].map((name,i)=>({name, id:String(i+1),manager:['X','Y','Z','X'][i]}));
   const controls = new Proxy({}, {get(target,key){return target[key] ||= {value:'',checked:true,innerHTML:''};}});
   const persisted = new Map(saved ? [['dbt.nlLeave.ltsRotations',JSON.stringify(saved)]] : []);
   const ctx=vm.createContext({
     Date, window:{}, document:{getElementById(id){return controls[id];}},
     localStorage:{getItem:key=>persisted.get(key),setItem:(key,value)=>persisted.set(key,value)},
-    DEFAULT_LIST:[], ORDER_TEAMS:[], EMPLOYEES:people,
+    DEFAULT_LIST:knownDefaults?people:[], ORDER_TEAMS:[], EMPLOYEES:people,
     ymd:d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
     fromYMD:k=>new Date(...k.split('-').map((v,i)=>Number(v)-(i===1?1:0))),
     addDays:(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n),
@@ -25,7 +25,7 @@ function harness(saved) {
   vm.runInContext(model,ctx);
   ctx.activeOn=(e,d)=>(!e.activeFrom||ctx.ymd(d)>=e.activeFrom)&&(!e.activeThrough||ctx.ymd(d)<=e.activeThrough);
   const st=ctx.ensureLtsRotationState();
-  Object.assign(st.jan,{a:'id:1',b:'id:2'});Object.assign(st.jul,{a:'id:3',b:'id:4'});
+  if(seed){Object.assign(st.jan,{a:'id:1',b:'id:2'});Object.assign(st.jul,{a:'id:3',b:'id:4'});}
   const dates=(y,m=0,d=1)=>new Date(y,m,d);
   const agenda=(a,b)=>Array.from(ctx.ltsMaintenanceForRange(a,b),ev=>[ev.month,ev.year,ev.returning?.name,ev.starting?.name]);
   return {ctx,people,st,dates,agenda};
@@ -97,4 +97,21 @@ test('rejects malformed, incomplete or duplicate presets without mutating saved 
   }
   assert.equal(st.jan.a,'id:1');
   assert.equal(st.jan.b,'id:2');
+});
+
+test('replaces provably automatic picks even if an old roster order differs', () => {
+  const {st}=harness({enabled:true,timingMode:'standard',demoAuto:true,jan:{a:'id:3',b:'id:2',baseYear:2027,baseActive:'a'},jul:{a:'id:1',b:'id:4',baseYear:2027,baseActive:'b'}},false);
+  assert.deepEqual([st.jan.aLabel,st.jan.bLabel,st.jul.aLabel,st.jul.bLabel],['Arnold Pompen','Carissa Johnson','Femke van der Laan','Christina Wong']);
+  assert.equal(st.previousRotation.jan.a,'id:3');
+});
+test('retains the unrelated ambiguous legacy state and never overrides a custom or disabled choice', () => {
+  for(const [enabled,timingMode,demoAuto,refs] of [[true,'standard',false,['id:1','id:3','id:2','id:4']],[true,'custom',true,['id:1','id:2','id:3','id:4']],[false,'standard',true,['id:1','id:2','id:3','id:4']]]){
+    const [a,b,c,d]=refs;
+    const {st}=harness({enabled,timingMode,demoAuto,jan:{a,b,baseYear:2027,baseActive:'a'},jul:{a:c,b:d,baseYear:2027,baseActive:'a'}},false,true);
+    assert.deepEqual([st.jan.a,st.jan.b,st.jul.a,st.jul.b],refs);assert.equal(st.enabled,enabled);
+  }
+});
+test('moves the exact recognizable stale standard tuple to the demo preset with a reversible snapshot', () => {
+  const {st}=harness({enabled:true,timingMode:'standard',demoAuto:false,jan:{a:'id:1',b:'id:2',baseYear:2027,baseActive:'a'},jul:{a:'id:3',b:'id:4',baseYear:2027,baseActive:'a'}},false,true);
+  assert.equal(st.jan.aLabel,'Arnold Pompen');assert.equal(st.previousRotation.jan.a,'id:1');
 });
