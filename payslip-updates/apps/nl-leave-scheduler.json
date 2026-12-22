@@ -1,7 +1,7 @@
 {
   "app": "nl-leave-scheduler",
-  "version": "3.2.3",
-  "entry": "nl-leave-scheduler.html?v=3.2.3",
-  "updatedAt": "2026-12-22T13:05:11.646Z",
-  "notes": "The January and July long-term sickness pairs now repeat automatically, with a checklist and editable saved choices."
+  "version": "3.2.4",
+  "entry": "nl-leave-scheduler.html?v=3.2.4",
+  "updatedAt": "2026-12-22T14:30:52.902Z",
+  "notes": "Use only your saved choices or a local preset for the January and July long-term sickness rotation. Demo users are no longer picked automatically."
 }

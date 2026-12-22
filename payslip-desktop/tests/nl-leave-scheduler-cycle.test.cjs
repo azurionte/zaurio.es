@@ -72,3 +72,29 @@ test('existing explicit legacy phase and referenced employees are kept', () => {
   assert.equal(st.timingMode,'custom');
   assert.deepEqual(agenda(dates(2027),dates(2027,11,31)),[['January',2027,'B','A'],['July',2027,'D','C']]);
 });
+
+test('supports labels and pending roster refs without clearing the disabled state', () => {
+  const {ctx,st,dates,agenda} = harness();
+  st.enabled=false;
+  const preset={january:{a:{ref:'id:1',label:'Exact A'},b:'id:2'},july:{c:{ref:'name:Future',label:'Exact C'},d:'id:4'}};
+  const next=ctx.ltsStateFromPreset(JSON.stringify(preset),st);
+  assert.equal(next.timingMode,'standard');
+  assert.equal(next.enabled,false);
+  assert.equal(next.jan.aLabel,'Exact A');
+  ctx.window.LTS_ROTATIONS=next;
+  next.enabled=true;
+  const result=ctx.ltsMaintenanceForRange(dates(2027,6),dates(2027,6,31))[0];
+  assert.equal(result.returnLabel,'Exact C');
+  assert.equal(result.returning,null);
+  assert.equal(ctx.validateLtsRotations().ok,false);
+  assert.equal(ctx.ltsIntervalsForRange(dates(2027),dates(2027,11,31)).length,0);
+});
+
+test('rejects malformed, incomplete or duplicate presets without mutating saved selectors', () => {
+  const {ctx,st}=harness();
+  for(const raw of ['{', '{}', JSON.stringify({january:{a:'id:1',b:'id:1'},july:{c:'id:3',d:'id:4'}})]){
+    assert.throws(()=>ctx.ltsStateFromPreset(raw,st));
+  }
+  assert.equal(st.jan.a,'id:1');
+  assert.equal(st.jan.b,'id:2');
+});
