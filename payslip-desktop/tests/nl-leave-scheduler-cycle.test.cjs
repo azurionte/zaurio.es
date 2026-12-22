@@ -102,7 +102,7 @@ test('rejects malformed, incomplete or duplicate presets without mutating saved 
 test('replaces provably automatic picks even if an old roster order differs', () => {
   const {st}=harness({enabled:true,timingMode:'standard',demoAuto:true,jan:{a:'id:3',b:'id:2',baseYear:2027,baseActive:'a'},jul:{a:'id:1',b:'id:4',baseYear:2027,baseActive:'b'}},false);
   assert.deepEqual([st.jan.aLabel,st.jan.bLabel,st.jul.aLabel,st.jul.bLabel],['Arnold Pompen','Carissa Johnson','Femke van der Laan','Christina Wong']);
-  assert.equal(st.previousRotation.jan.a,'id:3');
+  assert.equal(st.customRotation.jan.a,'id:3');
 });
 test('retains the unrelated ambiguous legacy state and never overrides a custom or disabled choice', () => {
   for(const [enabled,timingMode,demoAuto,refs] of [[true,'standard',false,['id:1','id:3','id:2','id:4']],[true,'custom',true,['id:1','id:2','id:3','id:4']],[false,'standard',true,['id:1','id:2','id:3','id:4']]]){
@@ -113,5 +113,24 @@ test('retains the unrelated ambiguous legacy state and never overrides a custom 
 });
 test('moves the exact recognizable stale standard tuple to the demo preset with a reversible snapshot', () => {
   const {st}=harness({enabled:true,timingMode:'standard',demoAuto:false,jan:{a:'id:1',b:'id:2',baseYear:2027,baseActive:'a'},jul:{a:'id:3',b:'id:4',baseYear:2027,baseActive:'a'}},false,true);
-  assert.equal(st.jan.aLabel,'Arnold Pompen');assert.equal(st.previousRotation.jan.a,'id:1');
+  assert.equal(st.jan.aLabel,'Arnold Pompen');assert.equal(st.customRotation.jan.a,'id:1');
+});
+
+test('fixes the exact older alternate demo pair even when slots or phases are reversed', () => {
+  for(const [ja,jb,jaPhase,juPhase] of [['id:34708-525','id:34709-4','b','b'],['id:34709-4','id:34708-525','a','a']]){
+    const old={enabled:true,namedDemoVersion:1,timingMode:'custom',jan:{a:ja,b:jb,baseYear:2027,baseActive:jaPhase},jul:{a:'id:34708-410',b:'id:34708-9',baseYear:2027,baseActive:juPhase}};
+    const {st}=harness(old,false);
+    assert.equal(st.peoplePreset,'demo');
+    assert.equal(st.timingMode,'standard');
+    assert.equal(st.customRotation.timingMode,'custom');
+    assert.equal(st.customRotation.jan.a,ja);
+    assert.equal(st.customRotation.jul.a,'id:34708-410');
+  }
+});
+test('leaves explicit Custom selection and disabled alternate presets authoritative', () => {
+  for(const options of [{peoplePreset:'custom',enabled:true},{enabled:false}]){
+    const {st}=harness({timingMode:'standard',jan:{a:'id:34708-525',b:'id:34709-4'},jul:{a:'id:34708-410',b:'id:34708-9'},...options},false);
+    assert.equal(st.jan.a,'id:34708-525');
+    assert.equal(st.enabled,options.enabled);
+  }
 });

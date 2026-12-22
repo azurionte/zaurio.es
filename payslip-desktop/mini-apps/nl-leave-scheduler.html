@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NL Leave Scheduler V3.2.5</title>
+<title>NL Leave Scheduler V3.2.6</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root{
@@ -189,7 +189,7 @@
 </head>
 <body class="dbt-mini-app">
 <header>
-  <h1>NL Leave Scheduler V3.2.5</h1>
+  <h1>NL Leave Scheduler V3.2.6</h1>
   <div class="sub">NL annual leave planning with configurable sickness/LTS, Dutch holiday realism, review checks and split import files.</div>
 </header>
 
@@ -244,12 +244,16 @@
         <h3 style="margin:16px 0 4px">Long-term sickness rotations</h3>
         <div class="section-wrap lts-workspace">
           <label class="lts-toggle"><input type="checkbox" id="ltsRotationsEnabled" checked> Include long-term sickness in the schedule</label>
+          <div class="row cols2">
+            <label><span>People preset</span><select id="ltsPeoplePreset"><option value="demo">Standard demo</option><option value="custom">Custom</option></select></label>
+            <div class="btn-row" style="align-self:end"><button class="btn" type="button" id="useNamedDemoLts">Use demo cycle</button></div>
+          </div>
           <div id="ltsRotationPreview" aria-live="polite"></div>
 
           <div class="lts-setup">
             <label for="ltsPresetFile"><strong>Load your saved cycle</strong></label>
             <input id="ltsPresetFile" type="file" accept=".json,application/json" aria-describedby="ltsFileHelp">
-            <p class="small" id="ltsFileHelp">The named demo cycle is preselected. Load your own preset to replace the four choices on this device.</p>
+            <p class="small" id="ltsFileHelp">Standard demo uses the named example. Loading your own preset updates Custom without changing the Standard demo.</p>
             <p class="small" id="ltsPresetStatus" role="status"></p>
           </div>
           <details class="lts-setup">
@@ -262,8 +266,7 @@
               <label><span>July · Person D</span><select id="ltsJulB" class="lts-person"></select></label>
             </div>
             <div class="toolbar-row">
-              <button type="button" class="btn" id="useNamedDemoLts">Use default demo cycle</button>
-              <button type="button" class="btn" id="restorePreviousLts" hidden>Restore previous choices</button>
+              <button type="button" class="btn" id="restorePreviousLts" hidden>Restore older choices</button>
               <button type="button" class="btn" id="clearSavedLts">Clear saved rotation</button>
             </div>
           </details>
@@ -573,30 +576,50 @@
   function withNamedDemoLts(st){
     var next=ltsStateFromPreset(JSON.stringify(LTS_NAMED_DEMO),st);
     next.namedDemoVersion=1;
+    next.peoplePreset='demo';
     delete next.demoDefaultSuppressed;
     delete next.demoAuto;
     return next;
   }
   function ltsRefs(st){ return [st.jan.a,st.jan.b,st.jul.a,st.jul.b]; }
+  function ltsSnapshot(st){return {jan:Object.assign({},st.jan),jul:Object.assign({},st.jul),timingMode:st.timingMode||'custom'};}
+  function isLegacyAlternateLts(st){
+    // Historical preset variant: compare the two pairs, not the current year/role order.
+    function refId(ref){
+      var exact=DEFAULT_LIST.find(function(e){return employeeRef(e)===ref || (ref==='name:'+e.name);});
+      return exact?String(exact.id||''):(ref&&ref.indexOf('id:')===0?ref.slice(3):'');
+    }
+    function pair(rot,ids){return [refId(rot.a),refId(rot.b)].sort().join('|')===ids.slice().sort().join('|');}
+    return pair(st.jan,['34708-525','34709-4']) && pair(st.jul,['34708-410','34708-9']);
+  }
+  function hasNamedDemoRefs(st){
+    return ltsRefs(st).join('|')===[LTS_NAMED_DEMO.january.a.ref,LTS_NAMED_DEMO.january.b.ref,LTS_NAMED_DEMO.july.c.ref,LTS_NAMED_DEMO.july.d.ref].join('|');
+  }
   function ensureLtsRotationState(){
     if(!window.LTS_ROTATIONS){
       window.LTS_ROTATIONS={enabled:true,timingMode:'standard',jan:{a:'',b:'',baseYear:LTS_REFERENCE_YEAR,baseActive:LTS_REFERENCE_START},jul:{a:'',b:'',baseYear:LTS_REFERENCE_YEAR,baseActive:LTS_REFERENCE_START}};
       var saved=null;
       try{saved=JSON.parse(localStorage.getItem(LTS_STORAGE_KEY)||'null');}catch(e){}
       if(saved&&saved.jan&&saved.jul){
-        var oldDefaults=legacyDemoLtsRefs();
-        var exactLegacy=oldDefaults.length===4 && ltsRefs(saved).every(function(ref,index){return ref===oldDefaults[index];});
-        var oldStartingPhase=saved.jan.baseActive==='a' && saved.jul.baseActive==='a' && Number(saved.jan.baseYear)===Number(saved.jul.baseYear);
-        var exactStandardLegacy=exactLegacy && (saved.timingMode==='standard'||(!saved.timingMode&&oldStartingPhase));
-        var empty= ltsRefs(saved).every(function(ref){return !ref;});
-        var migrate=saved.enabled!==false && saved.timingMode!=='custom' && !saved.namedDemoVersion && !saved.demoDefaultSuppressed &&
-          (empty || saved.demoAuto===true || exactStandardLegacy);
-        if(migrate){
-          if(!empty)saved.previousRotation={jan:Object.assign({},saved.jan),jul:Object.assign({},saved.jul),timingMode:saved.timingMode||'custom'};
-          saved=withNamedDemoLts(saved);
+        var empty=ltsRefs(saved).every(function(ref){return !ref;});
+        if(!saved.peoplePreset){
+          var oldDefaults=legacyDemoLtsRefs();
+          var exactLegacy=oldDefaults.length===4 && ltsRefs(saved).every(function(ref,index){return ref===oldDefaults[index];});
+          var oldStartingPhase=saved.jan.baseActive==='a' && saved.jul.baseActive==='a' && Number(saved.jan.baseYear)===Number(saved.jul.baseYear);
+          var exactStandardLegacy=exactLegacy && (saved.timingMode==='standard'||(!saved.timingMode&&oldStartingPhase));
+          var canMigrate=saved.enabled!==false && !saved.demoDefaultSuppressed;
+          var migrate=canMigrate && (isLegacyAlternateLts(saved) ||
+             (!saved.namedDemoVersion && saved.timingMode!=='custom' && (empty||saved.demoAuto===true||exactStandardLegacy)));
+          if(migrate){
+            if(!empty)saved.customRotation=ltsSnapshot(saved);
+            saved=withNamedDemoLts(saved);
+          }else{
+            if(!saved.timingMode)saved.timingMode=empty?'standard':'custom';
+            saved.peoplePreset=hasNamedDemoRefs(saved)&&saved.timingMode==='standard'?'demo':'custom';
+            if(saved.peoplePreset==='custom')saved.customRotation=ltsSnapshot(saved);
+          }
           try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(saved));}catch(e){}
         }
-        if(!saved.timingMode) saved.timingMode=empty?'standard':'custom';
         window.LTS_ROTATIONS=saved;
       }else{
         window.LTS_ROTATIONS=withNamedDemoLts(window.LTS_ROTATIONS);
@@ -662,7 +685,7 @@
   function persistLtsState(){ try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(ensureLtsRotationState()));}catch(e){} }
   function syncLtsStateFromControls(event){
     var st=ensureLtsRotationState(), id=event && event.target.id, slot=LTS_SLOTS[id];
-    if(slot){st[slot[0]][slot[1]]=event.target.value;delete st[slot[0]][slot[1]+'Label'];}
+    if(slot){st[slot[0]][slot[1]]=event.target.value;delete st[slot[0]][slot[1]+'Label'];st.peoplePreset='custom';document.getElementById('ltsPeoplePreset').value='custom';}
     st.enabled=!!(document.getElementById('ltsRotationsEnabled')||{}).checked;
     st.timingMode=document.getElementById('ltsTimingMode').value==='custom'?'custom':'standard';
     st.jan.baseYear=Number(document.getElementById('ltsJanBaseYear').value)||LTS_REFERENCE_YEAR;
@@ -670,6 +693,7 @@
     st.jul.baseYear=Number(document.getElementById('ltsJulBaseYear').value)||LTS_REFERENCE_YEAR;
     st.jul.baseActive=document.getElementById('ltsJulBaseActive').value||LTS_REFERENCE_START;
     document.getElementById('ltsCustomTiming').hidden=st.timingMode!=='custom';
+    if(st.peoplePreset==='custom')st.customRotation=ltsSnapshot(st);
     persistLtsState();renderLtsRotationPreview();
   }
   function renderLtsConfigList(){
@@ -685,6 +709,7 @@
       el.innerHTML=otherOptions+(alias?'<option value="'+escapeHtml(ref)+'">'+escapeHtml(shown)+(current?'':' · not in this roster')+'</option>':'');
       el.value=ref||'';
     });
+    document.getElementById('ltsPeoplePreset').value=st.peoplePreset==='custom'?'custom':'demo';
     document.getElementById('ltsTimingMode').value=st.timingMode==='custom'?'custom':'standard';
     document.getElementById('ltsCustomTiming').hidden=st.timingMode!=='custom';
     document.getElementById('ltsJanBaseYear').value=Number(st.jan.baseYear)||LTS_REFERENCE_YEAR;
@@ -712,31 +737,35 @@
     var l=Object.assign({},st.jul,{a:entries[2].ref,b:entries[3].ref,aLabel:entries[2].label,bLabel:entries[3].label});
     return Object.assign({},st,{timingMode:'standard',jan:j,jul:l});
   }
-  function saveNamedDemoChoice(restore){
-    var current=ensureLtsRotationState(),saved=current.previousRotation,next;
-    if(restore){
-      if(!saved || !window.confirm('Replace the current selection with the four choices saved before the demo update?'))return;
-      next=Object.assign({},current,{jan:saved.jan,jul:saved.jul,timingMode:saved.timingMode,namedDemoVersion:1});
-      delete next.previousRotation;
-    }else{
-      if(ltsRefs(current).some(Boolean)&&!window.confirm('Replace the current four selections with the default demo cycle?'))return;
+  function setLtsPeoplePreset(mode,older){
+    var current=ensureLtsRotationState(),saved=older?current.previousRotation:current.customRotation,next;
+    if(older&&(!saved||!window.confirm('Replace Custom with the people saved before the older update?')))return;
+    if(mode==='demo'){
+      if(current.peoplePreset==='demo'&&current.timingMode==='standard')return;
       next=withNamedDemoLts(current);
+      if(current.peoplePreset==='custom')next.customRotation=ltsSnapshot(current);
+    }else{
+      saved=saved||ltsSnapshot(current);
+      next=Object.assign({},current,{jan:Object.assign({},saved.jan),jul:Object.assign({},saved.jul),timingMode:saved.timingMode,peoplePreset:'custom',customRotation:saved,namedDemoVersion:1});
+      if(older)delete next.previousRotation;
     }
     var status=document.getElementById('ltsPresetStatus');
     try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(next));}
-    catch(e){status.textContent='This device could not save the selection. Your choices are unchanged.';return;}
+    catch(e){status.textContent='This device could not save the selection. Your choices are unchanged.';renderLtsConfigList();return;}
     window.LTS_ROTATIONS=next;
     renderLtsConfigList();
-    status.textContent=restore?'Previous choices restored.':'Default demo cycle saved.';
+    status.textContent=mode==='demo'?'Standard demo cycle selected. Your custom choices remain available.':'Custom cycle selected.';
   }
   function clearSavedLts(){
     if(!window.confirm('Clear the four saved people? This does not change annual leave, short-term sickness or the demo roster.'))return;
     var current=ensureLtsRotationState();
     var next=Object.assign({},current,{
       demoDefaultSuppressed:true,
+      peoplePreset:'custom',
       jan:{a:'',b:'',baseYear:current.jan.baseYear,baseActive:current.jan.baseActive},
       jul:{a:'',b:'',baseYear:current.jul.baseYear,baseActive:current.jul.baseActive}
     });
+    next.customRotation=ltsSnapshot(next);
     var status=document.getElementById('ltsPresetStatus');
     try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(next));}
     catch(e){status.textContent='This device could not clear the saved people. Your choices are unchanged.';return;}
@@ -746,7 +775,7 @@
   }
   function importLtsPreset(){
     var input=document.getElementById('ltsPresetJson'),status=document.getElementById('ltsPresetStatus'),next;
-    try{next=ltsStateFromPreset(input.value,ensureLtsRotationState());next.namedDemoVersion=1;}
+    try{next=ltsStateFromPreset(input.value,ensureLtsRotationState());next.namedDemoVersion=1;next.peoplePreset='custom';next.customRotation=ltsSnapshot(next);}
     catch(e){status.textContent=e.message;return;}
     try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(next));}
     catch(e){status.textContent='This device could not save the preset. Your previous choices are unchanged.';return;}
@@ -1638,8 +1667,9 @@ function seedEmployees(){
     document.getElementById('copySicknessBtn').addEventListener('click',copySicknessTable);document.getElementById('copySicknessBtn2').addEventListener('click',copySicknessTable);
     document.getElementById('applyLtsPreset').addEventListener('click',importLtsPreset);
     document.getElementById('clearSavedLts').addEventListener('click',clearSavedLts);
-    document.getElementById('useNamedDemoLts').addEventListener('click',function(){saveNamedDemoChoice(false);});
-    document.getElementById('restorePreviousLts').addEventListener('click',function(){saveNamedDemoChoice(true);});
+    document.getElementById('useNamedDemoLts').addEventListener('click',function(){setLtsPeoplePreset('demo');});
+    document.getElementById('ltsPeoplePreset').addEventListener('change',function(){setLtsPeoplePreset(this.value);});
+    document.getElementById('restorePreviousLts').addEventListener('click',function(){setLtsPeoplePreset('custom',true);});
     document.getElementById('ltsPresetFile').addEventListener('change',function(){
       var picker=this,file=picker.files[0],status=document.getElementById('ltsPresetStatus');
       if(!file)return;
