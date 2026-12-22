@@ -1,0 +1,74 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+const source = fs.readFileSync(path.join(__dirname, '../mini-apps/nl-leave-scheduler.html'), 'utf8');
+const served = fs.readFileSync(path.join(__dirname, '../../payslip-updates/apps/nl-leave-scheduler.html'), 'utf8');
+const model = source.slice(source.indexOf('  var LTS_STORAGE_KEY='), source.indexOf('  function addEmployee(){'));
+
+function harness(saved) {
+  const people = ['A','B','C','D'].map((name,i)=>({name, id:String(i+1)}));
+  const controls = new Proxy({}, {get(target,key){return target[key] ||= {value:'',checked:true,innerHTML:''};}});
+  const persisted = new Map(saved ? [['dbt.nlLeave.ltsRotations',JSON.stringify(saved)]] : []);
+  const ctx=vm.createContext({
+    Date, window:{}, document:{getElementById(id){return controls[id];}},
+    localStorage:{getItem:key=>persisted.get(key),setItem:(key,value)=>persisted.set(key,value)},
+    DEFAULT_LIST:[], ORDER_TEAMS:[], EMPLOYEES:people,
+    ymd:d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
+    fromYMD:k=>new Date(...k.split('-').map((v,i)=>Number(v)-(i===1?1:0))),
+    addDays:(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n),
+    employeeRef:e=>'id:'+e.id, employeeByRef:r=>people.find(e=>'id:'+e.id===r) || null
+  });
+  vm.runInContext(model,ctx);
+  ctx.activeOn=(e,d)=>(!e.activeFrom||ctx.ymd(d)>=e.activeFrom)&&(!e.activeThrough||ctx.ymd(d)<=e.activeThrough);
+  const st=ctx.ensureLtsRotationState();
+  Object.assign(st.jan,{a:'id:1',b:'id:2'});Object.assign(st.jul,{a:'id:3',b:'id:4'});
+  const dates=(y,m=0,d=1)=>new Date(y,m,d);
+  const agenda=(a,b)=>Array.from(ctx.ltsMaintenanceForRange(a,b),ev=>[ev.month,ev.year,ev.returning?.name,ev.starting?.name]);
+  return {ctx,people,st,dates,agenda};
+}
+
+test('online and bundled schedulers are byte-for-byte identical', () => assert.equal(source,served));
+
+test('standard calendar has fixed Jan and Jul phases, including opening an even year first', () => {
+  const {dates,agenda} = harness();
+  for (const y of [2028,2025,2026,2027,2028,2029,2030]){
+    const [a,b,c,d]=y%2?['A','B','C','D']:['B','A','D','C'];
+    assert.deepEqual(agenda(dates(y),dates(y,11,31)),[['January',y,a,b],['July',y,c,d]]);
+  }
+});
+
+test('manual ranges show only the maintenance months they intersect', () => {
+  const {dates,agenda} = harness();
+  assert.deepEqual(agenda(dates(2027,6,10),dates(2027,8,1)),[['July',2027,'C','D']]);
+  assert.deepEqual(agenda(dates(2027,7),dates(2027,10,30)),[]);
+  assert.deepEqual(agenda(dates(2027,11,30),dates(2028,0,2)),[['January',2028,'B','A']]);
+});
+
+test('the generated July spans meet at the handover and still honour eligibility', () => {
+  const {ctx,people,dates,agenda} = harness();
+  const spans=Array.from(ctx.ltsIntervalsForRange(dates(2027,5,29),dates(2027,6,3)).filter(i=>i.label==='July rotation'),i=>[i.employee.name,ctx.ymd(i.start),ctx.ymd(i.end)]);
+  assert.deepEqual(spans,[['C','2027-06-29','2027-06-30'],['D','2027-07-01','2027-07-03']]);
+  people[2].activeThrough='2027-06-30';
+  assert.deepEqual(agenda(dates(2027,6),dates(2027,6,31)),[['July',2027,undefined,'D']]);
+});
+
+test('switching standard timing does not clear custom timing or change the people', () => {
+  const {dates,agenda,st} = harness();
+  st.timingMode='custom'; st.jul.baseYear=2027; st.jul.baseActive='a';
+  assert.deepEqual(agenda(dates(2027,6),dates(2027,6,31)),[['July',2027,'D','C']]);
+  st.timingMode='standard';
+  assert.deepEqual(agenda(dates(2027,6),dates(2027,6,31)),[['July',2027,'C','D']]);
+  assert.equal(st.jul.baseActive,'a');
+  st.enabled=false;
+  assert.deepEqual(agenda(dates(2027),dates(2027,11,31)),[]);
+});
+
+test('existing explicit legacy phase and referenced employees are kept', () => {
+  const {st,dates,agenda}=harness({enabled:true,jan:{a:'id:1',b:'id:2',baseYear:2027,baseActive:'a'},jul:{a:'id:3',b:'id:4',baseYear:2027,baseActive:'a'}});
+  assert.equal(st.timingMode,'custom');
+  assert.deepEqual(agenda(dates(2027),dates(2027,11,31)),[['January',2027,'B','A'],['July',2027,'D','C']]);
+});

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NL Leave Scheduler V3.2.2</title>
+<title>NL Leave Scheduler V3.2.3</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root{
@@ -172,7 +172,7 @@
 </head>
 <body class="dbt-mini-app">
 <header>
-  <h1>NL Leave Scheduler V3.2.2</h1>
+  <h1>NL Leave Scheduler V3.2.3</h1>
   <div class="sub">NL annual leave planning with configurable sickness/LTS, Dutch holiday realism, review checks and split import files.</div>
 </header>
 
@@ -229,33 +229,40 @@
           <div class="checks">
             <div class="checkline"><span class="checktext">Generate the two rotating LTS scenarios</span><input type="checkbox" id="ltsRotationsEnabled" checked></div>
           </div>
-          <div class="small" style="margin:8px 0 12px">Choose four distinct employees. The January pair alternates calendar years; the July pair alternates July → June cycles.</div>
+          <p class="small" style="margin:8px 0 12px">One person returns to work and another starts long-term sickness each January and July. The pairs swap roles every year. The demo roster fills the four slots on first use; you can change and save each choice here.</p>
 
           <div class="rotation-card">
-            <div class="rotation-head"><strong>January rotation</strong><span class="small">Jan → Dec</span></div>
+            <div class="rotation-head"><strong>January pair</strong><span class="small">January → December</span></div>
             <div class="row cols2">
               <label><span>Person A</span><select id="ltsJanA" class="lts-person"></select></label>
               <label><span>Person B</span><select id="ltsJanB" class="lts-person"></select></label>
             </div>
-            <div class="row cols2" style="margin-top:8px">
-              <label><span>Base year</span><input type="number" id="ltsJanBaseYear" min="2020" max="2100"></label>
-              <label><span>Active in base year</span><select id="ltsJanBaseActive"><option value="a">Person A</option><option value="b">Person B</option></select></label>
-            </div>
+            
           </div>
 
           <div class="rotation-card">
-            <div class="rotation-head"><strong>July rotation</strong><span class="small">Jul → Jun</span></div>
+            <div class="rotation-head"><strong>July pair</strong><span class="small">July → June</span></div>
             <div class="row cols2">
-              <label><span>Person A</span><select id="ltsJulA" class="lts-person"></select></label>
-              <label><span>Person B</span><select id="ltsJulB" class="lts-person"></select></label>
+              <label><span>Person C</span><select id="ltsJulA" class="lts-person"></select></label>
+              <label><span>Person D</span><select id="ltsJulB" class="lts-person"></select></label>
             </div>
-            <div class="row cols2" style="margin-top:8px">
-              <label><span>Cycle starts in July of</span><input type="number" id="ltsJulBaseYear" min="2020" max="2100"></label>
-              <label><span>Active from that July</span><select id="ltsJulBaseActive"><option value="a">Person A</option><option value="b">Person B</option></select></label>
-            </div>
+            
           </div>
 
-          <div class="toolbar-row" style="margin-top:10px"><button class="btn" id="autoAssignLts" type="button">Auto-assign 4 demo users</button></div>
+          <div class="toolbar-row" style="margin-top:10px">
+            <label><span>Cycle timing</span><select id="ltsTimingMode"><option value="standard">Standard cycle · automatically repeats</option><option value="custom">Custom cycle</option></select></label>
+            <button class="btn" id="autoAssignLts" type="button">Fill empty slots with demo users</button>
+          </div>
+          <div id="ltsCustomTiming" hidden>
+            <p class="small">Change which person starts in a reference year. The pair still swaps every year.</p>
+            <button class="btn" type="button" id="useStandardLts">Use standard cycle</button>
+            <div class="row cols2">
+              <label><span>January reference year</span><input type="number" id="ltsJanBaseYear" min="2020" max="2100"></label>
+              <label><span>Starts that January</span><select id="ltsJanBaseActive"><option value="a">Person A</option><option value="b">Person B</option></select></label>
+              <label><span>July reference year</span><input type="number" id="ltsJulBaseYear" min="2020" max="2100"></label>
+              <label><span>Starts that July</span><select id="ltsJulBaseActive"><option value="a">Person C</option><option value="b">Person D</option></select></label>
+            </div>
+          </div>
           <div id="ltsRotationPreview" class="rotation-preview"></div>
         </div>
 
@@ -531,81 +538,126 @@
     return null;
   }
   function currentScheduleYear(){ return Number((document.getElementById('scheduleYear')||{}).value)||new Date().getFullYear(); }
+  var LTS_STORAGE_KEY='dbt.nlLeave.ltsRotations';
+  var LTS_REFERENCE_YEAR=2025;
+  var LTS_REFERENCE_START='b';
+  var LTS_SLOTS={ltsJanA:['jan','a'],ltsJanB:['jan','b'],ltsJulA:['jul','a'],ltsJulB:['jul','b']};
+  function ltsRefs(st){ return [st.jan.a,st.jan.b,st.jul.a,st.jul.b]; }
   function ensureLtsRotationState(){
     if(!window.LTS_ROTATIONS){
-      var y=currentScheduleYear();
-      window.LTS_ROTATIONS={enabled:true,jan:{a:'',b:'',baseYear:y,baseActive:'a'},jul:{a:'',b:'',baseYear:y,baseActive:'a'}};
+      window.LTS_ROTATIONS={enabled:true,timingMode:'standard',jan:{a:'',b:'',baseYear:LTS_REFERENCE_YEAR,baseActive:LTS_REFERENCE_START},jul:{a:'',b:'',baseYear:LTS_REFERENCE_YEAR,baseActive:LTS_REFERENCE_START},demoAuto:true};
+      try{
+        var saved=JSON.parse(localStorage.getItem(LTS_STORAGE_KEY)||'null');
+        if(saved && saved.jan && saved.jul){
+          if(!saved.timingMode){
+            // Preserve legacy slot choices and keep the original timing available under Custom.
+            var oldDefault=legacyDemoLtsRefs();
+            var legacyAutoTiming=saved.jan.baseActive==='a' && saved.jul.baseActive==='a' && Number(saved.jan.baseYear)===Number(saved.jul.baseYear) &&
+              ltsRefs(saved).every(function(ref,index){return ref===oldDefault[index];});
+            saved.timingMode=legacyAutoTiming||ltsRefs(saved).every(function(ref){return !ref;})?'standard':'custom';
+            saved.demoAuto=ltsRefs(saved).every(function(ref){return !ref;});
+          }
+          window.LTS_ROTATIONS=saved;
+        }
+      }catch(e){}
     }
     return window.LTS_ROTATIONS;
   }
-  function rotationRefForCycle(rot,cycleYear){
-    var diff=cycleYear-Number(rot.baseYear||cycleYear);
-    var base=rot.baseActive==='b'?'b':'a';
-    var which=(Math.abs(diff)%2===0)?base:(base==='a'?'b':'a');
-    return rot[which]||'';
+  function legacyDemoLtsRefs(){
+    // Same first-team round-robin picks as the previous auto-assign, for migration only.
+    var teams=[];
+    return DEFAULT_LIST.filter(function(e){
+      if(!e.manager || ORDER_TEAMS.indexOf(e.name)>=0 || teams.indexOf(e.manager)>=0)return false;
+      teams.push(e.manager);return true;
+    }).concat(DEFAULT_LIST.filter(function(e){
+      return e.manager===teams[0] && ORDER_TEAMS.indexOf(e.name)<0;
+    }).slice(1)).slice(0,4).map(employeeRef);
+  }
+  function rotationSlotForCycle(rot,cycleYear){
+    var custom=ensureLtsRotationState().timingMode==='custom';
+    var referenceYear=custom?Number(rot.baseYear)||LTS_REFERENCE_YEAR:LTS_REFERENCE_YEAR;
+    var base=custom?(rot.baseActive==='b'?'b':'a'):LTS_REFERENCE_START;
+    return (Math.abs(cycleYear-referenceYear)%2===0)?base:(base==='a'?'b':'a');
+  }
+  function rotationRefForCycle(rot,cycleYear){ return rot[rotationSlotForCycle(rot,cycleYear)]||''; }
+  function ltsMaintenanceForRange(start,end){
+    var st=ensureLtsRotationState(), out=[];
+    if(st.enabled===false||isNaN(start)||isNaN(end)||end<start)return out;
+    for(var y=start.getFullYear();y<=end.getFullYear();y++){
+      [{key:'jan',month:0,title:'January',labels:{a:'A',b:'B'}},{key:'jul',month:6,title:'July',labels:{a:'C',b:'D'}}].forEach(function(pair){
+        var boundary=new Date(y,pair.month,1),monthEnd=new Date(y,pair.month+1,0);
+        if(boundary>end||monthEnd<start)return;
+        var rot=st[pair.key],newSlot=rotationSlotForCycle(rot,y),oldSlot=rotationSlotForCycle(rot,y-1);
+        function person(slot,returning){
+          var e=employeeByRef(rot[slot]);
+          return e && activeOn(e,boundary) && (!returning || activeOn(e,addDays(boundary,-1))) ? e : null;
+        }
+        out.push({year:y,month:pair.title,returnSlot:pair.labels[oldSlot],startSlot:pair.labels[newSlot],
+          returning:person(oldSlot,true),starting:person(newSlot,false)});
+      });
+    }
+    return out;
   }
   function renderLtsRotationPreview(){
-    var box=document.getElementById('ltsRotationPreview'); if(!box) return;
-    var st=ensureLtsRotationState(),y=currentScheduleYear();
-    if(!(document.getElementById('ltsRotationsEnabled')||{}).checked){ box.innerHTML='<span class="small">LTS rotations are disabled.</span>'; return; }
-    var jan=employeeByRef(rotationRefForCycle(st.jan,y));
-    var julFirst=employeeByRef(rotationRefForCycle(st.jul,y-1));
-    var julSecond=employeeByRef(rotationRefForCycle(st.jul,y));
-    var refs=[st.jan.a,st.jan.b,st.jul.a,st.jul.b].filter(Boolean);
-    var unique=new Set(refs);
-    var valid=refs.length===4 && unique.size===4 && refs.every(function(r){return !!employeeByRef(r);});
-    box.innerHTML='<strong>'+y+' LTS preview</strong><div class="small" style="margin-top:4px">January rotation: <b>'+(jan?escapeHtml(jan.name):'Not configured')+'</b> · Jan–Dec</div><div class="small">July rotation: <b>'+(julFirst?escapeHtml(julFirst.name):'Not configured')+'</b> · Jan–Jun → <b>'+(julSecond?escapeHtml(julSecond.name):'Not configured')+'</b> · Jul–Dec</div><div class="small '+(valid?'ok':'warn')+'" style="margin-top:4px">'+(valid?'Four distinct employees configured.':'Choose four distinct employees before generating.')+'</div>';
-  }
-  function syncLtsStateFromControls(){
+    var box=document.getElementById('ltsRotationPreview'); if(!box)return;
     var st=ensureLtsRotationState();
+    if(st.enabled===false){box.innerHTML='<span class="small">Long-term sickness rotations are off.</span>';return;}
+    var start=parseISODateInput(document.getElementById('start').value),end=parseISODateInput(document.getElementById('end').value);
+    var events=ltsMaintenanceForRange(start,end),validation=validateLtsRotations();
+    function label(person,slot){return person?escapeHtml(person.name):'Slot '+slot+' · no eligible employee';}
+    box.innerHTML='<strong>Long-term sickness checklist</strong><p class="small">Demo maintenance only. Make these changes in iHCM yourself. January and July are maintenance months, not due dates.</p>'+
+      (events.length?events.map(function(ev){
+        return '<h4>'+ev.month+' '+ev.year+'</h4><ol><li>Return to work: <b>'+label(ev.returning,ev.returnSlot)+'</b></li><li>Start sickness: <b>'+label(ev.starting,ev.startSlot)+'</b></li></ol>';
+      }).join(''):'<p class="small">No January or July handover in this date range.</p>')+
+      '<div class="small '+(validation.ok?'ok':'warn')+'">'+(validation.ok?'Four distinct employees configured.':escapeHtml(validation.message))+'</div>'+
+      (events.some(function(ev){return !ev.returning||!ev.starting;})?'<p class="small warn">Check any slot without an eligible employee before making changes.</p>':'');
+  }
+  function persistLtsState(){ try{localStorage.setItem(LTS_STORAGE_KEY,JSON.stringify(ensureLtsRotationState()));}catch(e){} }
+  function syncLtsStateFromControls(event){
+    var st=ensureLtsRotationState(), id=event && event.target.id, slot=LTS_SLOTS[id];
+    if(slot){st[slot[0]][slot[1]]=event.target.value;st.demoAuto=false;}
     st.enabled=!!(document.getElementById('ltsRotationsEnabled')||{}).checked;
-    ['JanA','JanB','JulA','JulB'].forEach(function(k){
-      var id='lts'+k, el=document.getElementById(id); if(!el)return;
-      if(k==='JanA')st.jan.a=el.value;if(k==='JanB')st.jan.b=el.value;if(k==='JulA')st.jul.a=el.value;if(k==='JulB')st.jul.b=el.value;
-    });
-    st.jan.baseYear=Number((document.getElementById('ltsJanBaseYear')||{}).value)||currentScheduleYear();
-    st.jan.baseActive=(document.getElementById('ltsJanBaseActive')||{}).value||'a';
-    st.jul.baseYear=Number((document.getElementById('ltsJulBaseYear')||{}).value)||currentScheduleYear();
-    st.jul.baseActive=(document.getElementById('ltsJulBaseActive')||{}).value||'a';
-    renderLtsRotationPreview();
-    try{localStorage.setItem('dbt.nlLeave.ltsRotations',JSON.stringify(st));}catch(e){}
+    st.timingMode=document.getElementById('ltsTimingMode').value==='custom'?'custom':'standard';
+    st.jan.baseYear=Number(document.getElementById('ltsJanBaseYear').value)||LTS_REFERENCE_YEAR;
+    st.jan.baseActive=document.getElementById('ltsJanBaseActive').value||LTS_REFERENCE_START;
+    st.jul.baseYear=Number(document.getElementById('ltsJulBaseYear').value)||LTS_REFERENCE_YEAR;
+    st.jul.baseActive=document.getElementById('ltsJulBaseActive').value||LTS_REFERENCE_START;
+    document.getElementById('ltsCustomTiming').hidden=st.timingMode!=='custom';
+    persistLtsState();renderLtsRotationPreview();
   }
   function renderLtsConfigList(){
     var st=ensureLtsRotationState();
-    try{
-      var saved=JSON.parse(localStorage.getItem('dbt.nlLeave.ltsRotations')||'null');
-      if(saved && saved.jan && saved.jul && !window.__NL_LTS_RESTORED){ window.LTS_ROTATIONS=saved; st=saved; window.__NL_LTS_RESTORED=true; }
-    }catch(e){}
-    var ids=['ltsJanA','ltsJanB','ltsJulA','ltsJulB'];
     var options='<option value="">Choose employee…</option>'+EMPLOYEES.map(function(e){return '<option value="'+escapeHtml(employeeRef(e))+'">'+escapeHtml(e.name)+' · '+escapeHtml(e.manager)+'</option>';}).join('');
-    ids.forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML=options;});
-    if(document.getElementById('ltsJanA'))document.getElementById('ltsJanA').value=st.jan.a||'';
-    if(document.getElementById('ltsJanB'))document.getElementById('ltsJanB').value=st.jan.b||'';
-    if(document.getElementById('ltsJulA'))document.getElementById('ltsJulA').value=st.jul.a||'';
-    if(document.getElementById('ltsJulB'))document.getElementById('ltsJulB').value=st.jul.b||'';
-    var y=currentScheduleYear();
-    if(document.getElementById('ltsJanBaseYear'))document.getElementById('ltsJanBaseYear').value=Number(st.jan.baseYear)||y;
-    if(document.getElementById('ltsJulBaseYear'))document.getElementById('ltsJulBaseYear').value=Number(st.jul.baseYear)||y;
-    if(document.getElementById('ltsJanBaseActive'))document.getElementById('ltsJanBaseActive').value=st.jan.baseActive||'a';
-    if(document.getElementById('ltsJulBaseActive'))document.getElementById('ltsJulBaseActive').value=st.jul.baseActive||'a';
-    if(document.getElementById('ltsRotationsEnabled'))document.getElementById('ltsRotationsEnabled').checked=st.enabled!==false;
+    Object.keys(LTS_SLOTS).forEach(function(id){
+      var el=document.getElementById(id),slot=LTS_SLOTS[id],ref=st[slot[0]][slot[1]];
+      el.innerHTML=options+(ref && !employeeByRef(ref)?'<option value="'+escapeHtml(ref)+'" disabled>Saved employee is not in this roster</option>':'');
+      el.value=ref||'';
+    });
+    document.getElementById('ltsTimingMode').value=st.timingMode==='custom'?'custom':'standard';
+    document.getElementById('ltsCustomTiming').hidden=st.timingMode!=='custom';
+    document.getElementById('ltsJanBaseYear').value=Number(st.jan.baseYear)||LTS_REFERENCE_YEAR;
+    document.getElementById('ltsJulBaseYear').value=Number(st.jul.baseYear)||LTS_REFERENCE_YEAR;
+    document.getElementById('ltsJanBaseActive').value=st.jan.baseActive||LTS_REFERENCE_START;
+    document.getElementById('ltsJulBaseActive').value=st.jul.baseActive||LTS_REFERENCE_START;
+    document.getElementById('ltsRotationsEnabled').checked=st.enabled!==false;
     renderLtsRotationPreview();
   }
   function autoAssignLtsRotations(showToast){
-    if(EMPLOYEES.length<4){ if(showToast!==false)toast('Load at least four employees first.','warn'); return; }
-    var managers=Array.from(new Set(EMPLOYEES.map(function(e){return e.manager;}).filter(Boolean)));
-    var pools={}; managers.forEach(function(m){pools[m]=EMPLOYEES.filter(function(e){return e.manager===m && !e.demoSuccessor && ORDER_TEAMS.indexOf(e.name)<0;});});
-    var picks=[],round=0;
-    while(picks.length<4 && round<20){
-      managers.forEach(function(m){ if(picks.length<4 && pools[m] && pools[m][round] && picks.indexOf(pools[m][round])<0)picks.push(pools[m][round]); });
-      round++;
-    }
-    EMPLOYEES.forEach(function(e){if(picks.length<4&&picks.indexOf(e)<0)picks.push(e);});
-    var st=ensureLtsRotationState(),y=currentScheduleYear();
-    st.jan.a=employeeRef(picks[0]);st.jan.b=employeeRef(picks[1]);st.jul.a=employeeRef(picks[2]);st.jul.b=employeeRef(picks[3]);
-    st.jan.baseYear=y;st.jul.baseYear=y;st.jan.baseActive='a';st.jul.baseActive='a';st.enabled=true;
-    renderLtsConfigList();syncLtsStateFromControls();
-    if(showToast!==false)toast('Assigned four distinct employees to the LTS rotations.','ok');
+    var st=ensureLtsRotationState();
+    if(st.enabled===false||showToast===false&&(!st.demoAuto||ltsRefs(st).some(Boolean)))return;
+    // Use stable existing demo fixture rows, not names extracted from the reference workbook.
+    var candidates=legacyDemoLtsRefs().concat(DEFAULT_LIST.map(employeeRef)).filter(function(ref){
+      var e=employeeByRef(ref);return e && e.demoRoster && !e.activeFrom && !e.activeThrough;
+    });
+    var taken=new Set(ltsRefs(st).filter(Boolean)),added=0;
+    Object.keys(LTS_SLOTS).forEach(function(id){
+      var slot=LTS_SLOTS[id],rot=st[slot[0]];
+      if(rot[slot[1]])return;
+      var ref=candidates.find(function(candidate){return !taken.has(candidate);});
+      if(ref){rot[slot[1]]=ref;taken.add(ref);added++;}
+    });
+    persistLtsState();renderLtsConfigList();
+    if(showToast!==false)toast(added?'Filled '+added+' empty slot(s). Your other choices are unchanged.':'No empty slot can be filled from the loaded demo users.',added?'ok':'warn');
   }
   function ltsIntervalsForRange(start,end){
     var st=ensureLtsRotationState(); if(st.enabled===false) return [];
@@ -684,7 +736,7 @@ function applyDemoReplacement(){
 }
 function seedEmployees(){
     EMPLOYEES = DEFAULT_LIST.map(function(x){
-      var copy=Object.assign({},x);
+      var copy=Object.assign({demoRoster:true},x);
       if(NEW_BALANCES[copy.id]!=null) copy.days=NEW_BALANCES[copy.id];
       copy.name=(copy.name||'').replace(/^"\s*|\s*"$/g,'');
       copy.lts=false; copy.ltsFrom=null; copy.ltsTo=null;
@@ -700,7 +752,7 @@ function seedEmployees(){
       applyDemoReplacement();
     }
     clearSchedulePreview('Demo roster loaded. Generate a schedule to see leave dates.');
-    renderEmpTable(); var vr=validateLtsRotations(); if(!vr.ok) autoAssignLtsRotations(false);
+    renderEmpTable(); autoAssignLtsRotations(false);
     renderEmpTable(); toast('Demo list loaded (updated balances).','ok');
   }
 
@@ -1489,7 +1541,9 @@ function seedEmployees(){
     document.getElementById('toggleAdvanced').addEventListener('click',function(){document.getElementById('advancedWrap').classList.toggle('show');});
     document.getElementById('copySicknessBtn').addEventListener('click',copySicknessTable);document.getElementById('copySicknessBtn2').addEventListener('click',copySicknessTable);
     document.getElementById('autoAssignLts').addEventListener('click',function(){autoAssignLtsRotations(true);});
-    ['ltsRotationsEnabled','ltsJanA','ltsJanB','ltsJulA','ltsJulB','ltsJanBaseYear','ltsJulBaseYear','ltsJanBaseActive','ltsJulBaseActive'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener('change',syncLtsStateFromControls);});
+    document.getElementById('useStandardLts').addEventListener('click',function(){document.getElementById('ltsTimingMode').value='standard';syncLtsStateFromControls();document.getElementById('ltsTimingMode').focus();});
+    ['start','end'].forEach(function(id){document.getElementById(id).addEventListener('change',renderLtsRotationPreview);});
+    ['ltsRotationsEnabled','ltsTimingMode','ltsJanA','ltsJanB','ltsJulA','ltsJulB','ltsJanBaseYear','ltsJulBaseYear','ltsJanBaseActive','ltsJulBaseActive'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener('change',syncLtsStateFromControls);});
     ['scenarioRichness','alActivity','leavePattern','seasonality','minTeamAvailability','allowBusyAvailabilityDip','sickEnabled','sickActivity','sickDuration','sickAvoidRepeats','moreIntensity','useTechnicalOverrides','maxPerDay','randomness','preferFriMon','avoidNLHolidays','inclGoodFriday','liberationDayMode','boostAround','boostWindow','boostWeight','preferBridge','bridgeWeight','christmasStartDay','newYearEndDay','christmasOn','christmasWeight'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener('change',persistScenarioControls);});
     document.getElementById('clearBusyPeriods').addEventListener('click',function(){window.MORE_DAYS_IN={};setupMoreDaysUI();persistScenarioControls();toast('Busy leave periods cleared.','ok');});
 
