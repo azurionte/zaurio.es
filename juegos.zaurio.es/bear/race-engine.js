@@ -60,7 +60,8 @@ export function begin(room,id,now=Date.now(),minPlayers=2){
 export function handleInput(room,p,data,now=Date.now()){
  if(room.phase!=='racing'||p.status!=='racing'||!p.connected)return false;
  if(!Number.isInteger(data.lane)||data.lane < -1||data.lane>1||typeof data.jump!=='boolean'||(data.skill!==undefined&&typeof data.skill!=='boolean'))return false;
- if(now-p.lastInput<40)return false;
+ // Drop only redundant no-op packets; distinct thumb actions must not cancel each other.
+ if(now-p.lastInput<40&&data.lane===p.targetLane&&!data.jump&&!data.skill)return false;
  p.lastInput=now;p.targetLane=data.lane;
  if(data.jump&&room.elapsed-p.jumpAt>=.9){p.jumpAt=room.elapsed}
  if(data.skill===true&&(p.inventory||0)>0&&room.elapsed-(p.lastSkillAt??-10)>=2){
