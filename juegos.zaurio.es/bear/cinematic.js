@@ -40,7 +40,7 @@ export function createRiverReflection(mobile){
 // retained from the existing renderer. No remote dependencies.
 export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
  const size=new THREE.Vector2();let target,pass,screen,quad,geometry;let lastWidth=0,lastHeight=0,broken=false;
- const quality=mobile?6:11;
+ const quality=mobile?6:11,aoSamples=mobile?6:10;
  try{
   const hdr=renderer.extensions.has('EXT_color_buffer_float');
   const depth=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);depth.minFilter=depth.magFilter=THREE.NearestFilter;
@@ -48,11 +48,11 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
   screen=new THREE.Scene();const postCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   geometry=new THREE.PlaneGeometry(2,2);
   pass=new THREE.ShaderMaterial({name:'BearCinematicAtmosphere',depthTest:false,depthWrite:false,uniforms:{
-   tColor:{value:target.texture},tDepth:{value:depth},tShadow:{value:null},shadowEnabled:{value:0},shadowMatrix:{value:new THREE.Matrix4()},invProjection:{value:new THREE.Matrix4()},invView:{value:new THREE.Matrix4()},cameraWorld:{value:new THREE.Vector3()},lightDir:{value:new THREE.Vector3()},mistColor:{value:new THREE.Color(0xffddb4)},fogColor:{value:new THREE.Color(0x91a6a0)},fogStrength:{value:.018},pixel:{value:new THREE.Vector2(1,1)},biome:{value:0},time:{value:0},exposureBias:{value:1}},
+   tColor:{value:target.texture},tDepth:{value:depth},tShadow:{value:null},shadowEnabled:{value:0},shadowMatrix:{value:new THREE.Matrix4()},invProjection:{value:new THREE.Matrix4()},invView:{value:new THREE.Matrix4()},cameraWorld:{value:new THREE.Vector3()},lightDir:{value:new THREE.Vector3()},mistColor:{value:new THREE.Color(0xffddb4)},fogColor:{value:new THREE.Color(0x91a6a0)},fogStrength:{value:.018},pixel:{value:new THREE.Vector2(1,1)},projectionScale:{value:new THREE.Vector2(1,1)},biome:{value:0},time:{value:0},exposureBias:{value:1}},
    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
    fragmentShader:`
     varying vec2 vUv;uniform sampler2D tColor;uniform sampler2D tDepth;uniform sampler2D tShadow;uniform float shadowEnabled;
-    uniform mat4 shadowMatrix, invProjection, invView;uniform vec3 cameraWorld,lightDir,mistColor,fogColor;uniform float fogStrength,biome,time,exposureBias;uniform vec2 pixel;
+    uniform mat4 shadowMatrix, invProjection, invView;uniform vec3 cameraWorld,lightDir,mistColor,fogColor;uniform float fogStrength,biome,time,exposureBias;uniform vec2 pixel,projectionScale;
     #include <common>
     #include <packing>
     vec3 worldAt(vec2 uv,float depth){vec4 q=invProjection*vec4(uv*2.-1.,depth*2.-1.,1.);q/=q.w;return (invView*q).xyz;}
@@ -61,7 +61,7 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
      float depth=texture2D(tDepth,vUv).x;vec3 color=texture2D(tColor,vUv).rgb;
      vec3 endPoint=worldAt(vUv,min(depth,.99999));vec3 dir=normalize(endPoint-cameraWorld);float distanceToSurface=min(length(endPoint-cameraWorld),48.);
      float stride=distanceToSurface/${quality.toFixed(1)};float rays=0.;float mist=0.;
-     float phase=.52+.48*pow(max(0.,dot(dir,lightDir)),4.);
+     float phase=.32+.68*pow(max(0.,dot(dir,lightDir)),5.);
      float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*.75+.125;
      for(int i=0;i<${quality};i++){
       vec3 p=cameraWorld+dir*(float(i)+jitter)*stride;
@@ -71,15 +71,37 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
       rays+=density*illuminated*stride;mist+=density*stride;
      }
      float haze=1.-exp(-fogStrength*mist*.28);color=mix(color,fogColor,haze*.32);
-     color+=mistColor*rays*fogStrength*phase*.62*(depth>.99999?.55:1.);
-     // A small depth-local contact contrast cue, restricted to close opaque surfaces.
-     if(depth<.99999){float z=length(endPoint-cameraWorld);float oc=0.;vec2 taps[4];taps[0]=vec2(1.,0.);taps[1]=vec2(-1.,0.);taps[2]=vec2(0.,1.);taps[3]=vec2(0.,-1.);
-      for(int j=0;j<4;j++){vec2 uv=clamp(vUv+taps[j]*pixel*2.,vec2(.001),vec2(.999));float d=texture2D(tDepth,uv).x;if(d<.99999){float dz=z-length(worldAt(uv,d)-cameraWorld);oc+=smoothstep(.025,.25,dz)*(1.-smoothstep(.45,1.35,dz));}}
-      color*=1.-min(.10,oc*.026)*max(0.,1.-z/32.);
+     color+=mistColor*rays*fogStrength*phase*.78*(depth>.99999?.55:1.);
+     // Screen-space ambient occlusion: reconstruct the receiver normal from
+     // the actual depth buffer, then integrate near-field hemisphere blockers.
+     // This grounds paws, fallen logs, rocks and roots without a painted vignette.
+     if(depth<.99999){
+      float z=length(endPoint-cameraWorld);
+      if(z<30.){
+       vec2 px=vec2(pixel.x*1.5,0.);vec2 py=vec2(0.,pixel.y*1.5);
+       vec3 dl=endPoint-worldAt(clamp(vUv-px,.001,.999),min(texture2D(tDepth,clamp(vUv-px,.001,.999)).x,.99999));
+       vec3 dr=worldAt(clamp(vUv+px,.001,.999),min(texture2D(tDepth,clamp(vUv+px,.001,.999)).x,.99999))-endPoint;
+       vec3 db=endPoint-worldAt(clamp(vUv-py,.001,.999),min(texture2D(tDepth,clamp(vUv-py,.001,.999)).x,.99999));
+       vec3 dt=worldAt(clamp(vUv+py,.001,.999),min(texture2D(tDepth,clamp(vUv+py,.001,.999)).x,.99999))-endPoint;
+       vec3 normalRaw=cross(length(dl)<length(dr)?dl:dr,length(db)<length(dt)?db:dt);
+       if(length(normalRaw)>.000001){
+        vec3 N=normalize(normalRaw);if(dot(N,cameraWorld-endPoint)<0.)N=-N;
+        float radius=.84;vec2 radUV=clamp(projectionScale*radius/max(z,2.),pixel*2.,vec2(.042));float occ=0.;
+        for(int j=0;j<${aoSamples};j++){
+         float a=6.2831853*(float(j)+jitter*.45)/${aoSamples.toFixed(1)};
+         float ring=mix(.40,1.,mod(float(j),2.));vec2 uv=clamp(vUv+vec2(cos(a),sin(a))*radUV*ring,.001,.999);
+         float sampleDepth=texture2D(tDepth,uv).x;if(sampleDepth<.99999){vec3 delta=worldAt(uv,sampleDepth)-endPoint;float dist=length(delta);
+          if(dist>.035&&dist<radius*1.40){float above=dot(N,delta);occ+=max(0.,above-.025)/max(.1,dist)*(1.-smoothstep(radius*.35,radius*1.4,dist));}
+         }
+        }
+        float occlusion=clamp(occ/${aoSamples.toFixed(1)}*2.7,0.,.39)*max(0.,1.-z/30.);
+        color*=1.-occlusion;
+       }
+      }
      }
      // Filmic color separation: cool shadows and warm illuminated detail, no UI filtering.
      float lum=dot(color,vec3(.2126,.7152,.0722));vec3 grade=mix(color,vec3(lum),biome==2.? .08:.035);
-     grade=mix(grade*vec3(.91,.97,1.035),grade*vec3(1.055,1.01,.92),smoothstep(.10,.85,lum));
+     grade=mix(grade*vec3(.88,.96,1.07),grade*vec3(1.10,1.015,.85),smoothstep(.10,.85,lum));
      vec2 centered=(vUv-.5)*vec2(1.,.80);float vignette=1.-.15*smoothstep(.22,.75,length(centered));
      gl_FragColor=vec4(max(vec3(0.),(grade*.97+max(vec3(0.),grade-vec3(.06))*.025)*vignette*exposureBias),1.);
      #include <tonemapping_fragment>
@@ -92,9 +114,9 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
    if(w!==lastWidth||h!==lastHeight){target.setSize(w,h);lastWidth=w;lastHeight=h;pass.uniforms.pixel.value.set(1/w,1/h);}
    try{
     renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);
-    const u=pass.uniforms;u.invProjection.value.copy(camera.projectionMatrixInverse);u.invView.value.copy(camera.matrixWorld);u.cameraWorld.value.setFromMatrixPosition(camera.matrixWorld);u.lightDir.value.copy(sun.position).sub(sun.target.position).normalize();
+    const u=pass.uniforms;u.invProjection.value.copy(camera.projectionMatrixInverse);u.projectionScale.value.set(camera.projectionMatrix.elements[0]*.5,camera.projectionMatrix.elements[5]*.5);u.invView.value.copy(camera.matrixWorld);u.cameraWorld.value.setFromMatrixPosition(camera.matrixWorld);u.lightDir.value.copy(sun.position).sub(sun.target.position).normalize();
     u.tShadow.value=sun.shadow.map?.texture||target.texture;u.shadowEnabled.value=sun.shadow.map?1:0;u.shadowMatrix.value.copy(sun.shadow.matrix);u.fogColor.value.copy(scene.fog.color);u.time.value=t;
-    u.biome.value=biome==='snow'?2:biome==='river'?1:0;u.mistColor.value.setHex(biome==='snow'?0xd5e9ff:biome==='river'?0xffdfb8:0xffe0b2);u.fogStrength.value=biome==='snow'?.008:biome==='river'?.011:.013;
+    u.biome.value=biome==='snow'?2:biome==='river'?1:0;u.mistColor.value.setHex(biome==='snow'?0xffc59c:0xffb96e);u.fogStrength.value=biome==='snow'?.008:biome==='river'?.010:.012;
     renderer.render(screen,postCamera);
    }catch(e){renderer.setRenderTarget(null);broken=true;renderer.render(scene,camera);console.warn('Cinematic effects unavailable',e?.message||String(e));}
   };

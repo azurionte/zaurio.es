@@ -10,7 +10,7 @@ export function appearance(x={}){
  const b=typeof x.bear==='string'?x.bear.toLowerCase():'brown';
  const a=typeof x.accessory==='string'?x.accessory.toLowerCase():'none';
  const bears={brown:'brown',pardo:'brown',polar:'polar',panda:'panda'};
- const accessories={none:'none',glasses:'glasses',gafas:'glasses',hat:'hat',sombrero:'hat',vest:'vest',chaleco:'vest'};
+ const accessories={none:'none',hat:'hat',sombrero:'hat'};
  const name=typeof x.name==='string'?Array.from(x.name.replace(/[\u0000-\u001f\u007f-\u009f]/g,'').trim()).slice(0,24).join(''):'';
  return {name:name||'Oso',bear:Object.hasOwn(bears,b)?bears[b]:'brown',accessory:Object.hasOwn(accessories,a)?accessories[a]:'none',color:typeof x.color==='string'&&/^#[a-fA-F0-9]{6}$/.test(x.color)?x.color.toLowerCase():'#e09a47'};
 }

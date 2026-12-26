@@ -3,11 +3,11 @@
 const PREF='bear-with-me.sound-muted';
 const HZ=n=>440*Math.pow(2,(n-69)/12);
 const pick=(a,b)=>a+Math.random()*(b-a);
-const beat=60/88;
-const BAR=4*beat;
+const lobbyBeat=60/88;
+const raceBeat=60/116;
 // Original 16-bar woodland theme: finger-plucked strings, mellow pads and a sparse celesta melody.
 // Chords and melody are deliberately unhurried; no recognizable borrowed musical material.
-const theme=[
+const lobbyTheme=[
  {bass:50,ch:[62,66,69,76],mel:[[.5,81],[1.75,78],[3.25,76]]},
  {bass:47,ch:[59,62,66,73],mel:[[.25,78],[1.5,74],[3,73]]},
  {bass:43,ch:[55,62,67,71],mel:[[.75,74],[2,79],[3.4,78]]},
@@ -25,6 +25,26 @@ const theme=[
  {bass:45,ch:[57,64,69,74],mel:[[.75,73],[2.5,76]]},
  {bass:50,ch:[62,66,69,76],mel:[[.75,74],[2.25,69]]},
 ];
+// Original second theme: an adventurous, buoyant E-centred pulse, differently paced and scored.
+// Short plucked rhythms and warm rising motifs stand apart from the leisurely lobby music.
+const raceTheme=[
+ {bass:40,ch:[52,55,59,64],mel:[[.5,71],[1.5,74],[2.25,76],[3.25,79]]},
+ {bass:43,ch:[55,59,62,69],mel:[[.25,78],[1.25,74],[2.5,71],[3.5,74]]},
+ {bass:38,ch:[50,57,62,66],mel:[[.5,69],[1.5,74],[2.25,78],[3.25,76]]},
+ {bass:45,ch:[57,61,64,69],mel:[[.25,73],[1.25,76],[2.75,81],[3.5,78]]},
+ {bass:47,ch:[59,62,66,69],mel:[[.5,74],[1.25,78],[2,81],[3.25,78]]},
+ {bass:36,ch:[48,55,60,67],mel:[[.25,76],[1,79],[2.25,83],[3.5,79]]},
+ {bass:38,ch:[50,57,62,69],mel:[[.5,74],[1.5,76],[2.5,78],[3.25,81]]},
+ {bass:40,ch:[52,59,64,67],mel:[[.25,79],[1.25,76],[2.5,71],[3.5,67]]},
+ {bass:40,ch:[52,55,59,66],mel:[[.75,71],[1.75,76],[2.5,79],[3.25,83]]},
+ {bass:43,ch:[55,59,62,69],mel:[[.25,81],[1.5,79],[2.25,74]]},
+ {bass:45,ch:[57,61,64,69],mel:[[.5,73],[1.25,76],[2,81],[3.5,83]]},
+ {bass:47,ch:[59,62,66,69],mel:[[.25,81],[1.5,78],[2.75,74],[3.5,76]]},
+ {bass:36,ch:[48,55,60,67],mel:[[.5,79],[1.5,76],[2.25,72],[3.25,76]]},
+ {bass:43,ch:[55,59,62,67],mel:[[.25,74],[1.75,79],[2.5,83],[3.25,81]]},
+ {bass:38,ch:[50,57,62,66],mel:[[.5,78],[1.5,74],[2.5,69],[3.25,74]]},
+ {bass:40,ch:[52,55,59,64],mel:[[.25,76],[1.5,79],[2.75,76],[3.5,71]]},
+];
 function readPref(){try{return localStorage.getItem(PREF)==='1'}catch{return false}}
 function persist(value){try{localStorage.setItem(PREF,value?'1':'0')}catch{}}
 function ease(param,value,at,seconds=.14){
@@ -32,6 +52,7 @@ function ease(param,value,at,seconds=.14){
 }
 export function createAudio(toggle){
  let ctx=null, master=null, ambience=null, music=null, effects=null, windGain=null, riverGain=null, noise=null;
+ let musicChannel=null,musicMode='lobby';
  let muted=readPref(), unavailable=false, disconnected=false, scene='menu', biome='forest', ticker=null,suspendTimer=null,
      nextMusic=0,musicBar=0,nextBird=0,previous=null,footDistance=0,lastFoot=0,lastCue={};
  let unlockPromise=null,sessionTypeBefore=null;
@@ -52,11 +73,11 @@ export function createAudio(toggle){
   if(!ctx)return;
   const t=ctx.currentTime, racing=scene==='hud', snow=biome==='snow', river=biome==='river';
   ease(master.gain,muted||hidden()?0:disconnected?.38:.93,t,.22);
-  ease(music.gain,disconnected?.19:racing?.58:scene==='results'?.52:.66,t,.6);
-  ease(ambience.gain,racing?.48:scene==='results'?.30:.45,t,.6);
+  ease(music.gain,disconnected?.24:racing?.84:scene==='results'?.71:.84,t,.6);
+  ease(ambience.gain,racing?.39:scene==='results'?.25:.36,t,.6);
   ease(effects.gain,disconnected?.20:.78,t,.25);
-  ease(windGain.gain,snow?.32:racing?.25:.20,t,.6);
-  ease(riverGain.gain,river?.24:0,t,.6);
+  ease(windGain.gain,snow?.18:racing?.15:.12,t,.6);
+  ease(riverGain.gain,river?.16:0,t,.6);
  };
  function init(){
   const AC=window.AudioContext||window.webkitAudioContext;
@@ -65,6 +86,7 @@ export function createAudio(toggle){
    ctx=new AC();
    master=makeGain(0);music=makeGain(.20);ambience=makeGain(.22);effects=makeGain(.40);
    music.connect(master);ambience.connect(master);effects.connect(master);
+   musicChannel=newMusicChannel(1);
    const compressor=ctx.createDynamicsCompressor();compressor.threshold.value=-16;compressor.knee.value=12;compressor.ratio.value=3;compressor.attack.value=.012;compressor.release.value=.15;
    master.connect(compressor).connect(ctx.destination);
    // One small looping noise sample. The wind has two broad filtered bands and a slow gust modulation.
@@ -127,7 +149,22 @@ export function createAudio(toggle){
   muted=!!value;persist(muted);refreshToggle();
   if(muted)quiet();else unlock(true).then(ok=>{if(ok)cue('menu');});
  }
- function setScene(value){if(value===scene)return;scene=value;mix();}
+ function newMusicChannel(volume=0){
+  const gain=makeGain(volume);gain.connect(music);return {gain,voices:new Set()};
+ }
+ function switchTheme(mode){
+  if(mode===musicMode)return;musicMode=mode;musicBar=0;
+  if(!ctx||!music)return;
+  // Each transition has its own fading channel. Previously scheduled notes cannot reappear
+  // if the player changes screens again while the old arrangement is fading out.
+  const at=ctx.currentTime,old=musicChannel;
+  if(old){ease(old.gain.gain,0,at,.13);for(const voice of old.voices){try{voice.stop(at+.29);}catch{}}
+   setTimeout(()=>{try{old.gain.disconnect();}catch{}},420);
+  }
+  musicChannel=newMusicChannel(0);ease(musicChannel.gain.gain,1,at,.20);
+  nextMusic=at+.08;if(running())schedule();
+ }
+ function setScene(value){if(value===scene)return;scene=value;switchTheme(value==='hud'?'race':'lobby');mix();}
  function setBiome(value){if(!['forest','river','snow'].includes(value)||value===biome)return;biome=value;mix();}
  function setDisconnected(value){value=!!value;if(disconnected===value)return;disconnected=value;previous=null;footDistance=0;mix();}
  function resetState(){previous=null;footDistance=0;lastCue={};lastFoot=0;setDisconnected(false);}
@@ -138,7 +175,8 @@ export function createAudio(toggle){
  // Safe voice lifetime: a single envelope with attack and release; ended sources disconnect themselves.
  function tone(bus,freq,t,duration,volume,type='sine',endFreq=freq,attack=.012,release=.11,panning=0){
   if(!ctx||ctx.state!=='running')return;
-  const o=ctx.createOscillator(),g=makeGain(.0001),p=pan(bus,panning);
+  const o=ctx.createOscillator(),g=makeGain(.0001),p=pan(bus,panning),owner=bus===musicChannel?.gain?musicChannel:null;
+  if(owner)owner.voices.add(o);
   o.type=type;o.frequency.setValueAtTime(Math.max(28,freq),t);
   if(endFreq!==freq)o.frequency.exponentialRampToValueAtTime(Math.max(28,endFreq),t+Math.max(.018,duration*.82));
   const a=Math.max(.006,Math.min(attack,duration*.45)),r=Math.max(.015,Math.min(release,duration*.75));
@@ -146,24 +184,33 @@ export function createAudio(toggle){
   g.gain.setValueAtTime(Math.max(.0002,volume),Math.max(t+a,t+duration-r));
   g.gain.exponentialRampToValueAtTime(.0001,t+duration);
   o.connect(g).connect(p);o.start(t);o.stop(t+duration+.018);
-  o.onended=()=>{try{o.disconnect();g.disconnect();if(p!==bus)p.disconnect();}catch{}};
+  o.onended=()=>{owner?.voices.delete(o);try{o.disconnect();g.disconnect();if(p!==bus)p.disconnect();}catch{}};
  }
- function pluck(n,t,vol,side=0,length=.9){
+ function pluck(bus,n,t,vol,side=0,length=.9){
   // Two very quiet partials create a mellow wooden / celesta-like attack.
-  tone(music,HZ(n),t,length,vol,'sine',HZ(n),.014,length*.94,side);
-  tone(music,HZ(n)*2.003,t,length*.56,vol*.16,'sine',HZ(n)*2.003,.009,length*.5,side);
+  tone(bus,HZ(n),t,length,vol,'sine',HZ(n),.014,length*.94,side);
+  tone(bus,HZ(n)*2.003,t,length*.56,vol*.16,'sine',HZ(n)*2.003,.009,length*.5,side);
  }
- function scheduleBar(t,bar){
-  const chord=theme[bar%theme.length];const s=bar%2?.1:-.1;
-  tone(music,HZ(chord.bass),t,2.52*beat,.075,'sine',HZ(chord.bass),.17,.64,0);
-  // A subtle held harmony with staggered fade-ins, rather than a hard metronomic block.
+ function scheduleLobby(bus,t,bar){
+  const beat=lobbyBeat,chord=lobbyTheme[bar%lobbyTheme.length],s=bar%2?.1:-.1;
+  tone(bus,HZ(chord.bass),t,2.52*beat,.075,'sine',HZ(chord.bass),.17,.64,0);
   for(let i=0;i<chord.ch.length-1;i++){
    const n=chord.ch[i]-12;
-   tone(music,HZ(n),t+i*.035,3.8*beat,.031,'triangle',HZ(n),.48,.63,(i-1)*.20);
+   tone(bus,HZ(n),t+i*.035,3.8*beat,.031,'triangle',HZ(n),.48,.63,(i-1)*.20);
   }
   const pattern=bar%4===3?[0,2,1,3]:[0,1,2,1];
-  [0,.9,1.9,2.9].forEach((b,i)=>pluck(chord.ch[pattern[i]],t+b*beat,.062,i%2?s:-s,.76));
-  chord.mel.forEach(([b,n],i)=>pluck(n,t+b*beat,.049,i%2?.26:-.26,.98));
+  [0,.9,1.9,2.9].forEach((b,i)=>pluck(bus,chord.ch[pattern[i]],t+b*beat,.062,i%2?s:-s,.76));
+  chord.mel.forEach(([b,n],i)=>pluck(bus,n,t+b*beat,.049,i%2?.26:-.26,.98));
+ }
+ function scheduleRace(bus,t,bar){
+  const beat=raceBeat,chord=raceTheme[bar%raceTheme.length],s=bar%2?.17:-.17;
+  // A soft low pulse on two and four; no harsh percussion or extra noise.
+  [0,2].forEach(b=>tone(bus,65,t+b*beat,.17,.028,'sine',48,.012,.14));
+  [0,1.5,2.5,3.5].forEach((b,i)=>tone(bus,HZ(chord.bass+(i===2?12:0)),t+b*beat,.36*beat,.083,'sine',HZ(chord.bass+(i===2?12:0)),.016,.14,0));
+  for(let i=0;i<chord.ch.length-1;i++)tone(bus,HZ(chord.ch[i]),t+i*.025,3.65*beat,.029,'triangle',HZ(chord.ch[i]),.25,.48,(i-1)*.19);
+  const pattern=bar%2?[2,0,1,3,2,1]:[0,2,1,2,3,1];
+  [0,.5,1.25,2,2.75,3.5].forEach((b,i)=>pluck(bus,chord.ch[pattern[i]]+12,t+b*beat,.079,i%2?s:-s,.31));
+  chord.mel.forEach(([b,n],i)=>pluck(bus,n,t+b*beat,.083,i%2?.20:-.20,.69));
  }
  function bird(t){
   if(biome==='snow'&&Math.random()<.57)return;
@@ -179,7 +226,7 @@ export function createAudio(toggle){
   const t=ctx.currentTime;
   // Schedule only a modest lookahead and skip stale slots after foregrounding.
   if(nextMusic<t-.3)nextMusic=t+.10;
-  if(nextMusic<t+.25){scheduleBar(nextMusic,musicBar++);nextMusic+=BAR;}
+  if(nextMusic<t+.25&&musicChannel){const isRace=musicMode==='race';(isRace?scheduleRace:scheduleLobby)(musicChannel.gain,nextMusic,musicBar++);nextMusic+=4*(isRace?raceBeat:lobbyBeat);}
   if(nextBird<t-.5)nextBird=t+.8;
   if(nextBird<t+.22){bird(nextBird);nextBird+=pick(biome==='snow'?8:4.7,biome==='river'?12:10.5);}
  }
