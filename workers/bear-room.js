@@ -1,5 +1,5 @@
-import {appearance,newPlayer,newRoom,pruneLobby,begin,handleInput,step,publicState,finish} from '../juegos.zaurio.es/bear/race-engine.js';
-export {RACE_LENGTH,SPEED,buildCourse,newPlayer,newRoom,pruneLobby,begin,handleInput,step,publicState,finish} from '../juegos.zaurio.es/bear/race-engine.js';
+import {appearance,newPlayer,newRoom,pruneLobby,begin,nextMap,handleInput,step,publicState,finish} from '../juegos.zaurio.es/bear/race-engine.js';
+export {RACE_LENGTH,SPEED,buildCourse,newPlayer,newRoom,pruneLobby,begin,nextMap,handleInput,step,publicState,finish} from '../juegos.zaurio.es/bear/race-engine.js';
 // Bear With Me: authoritative race and room service. No external dependencies.
 const CODE=/^[A-HJ-NP-Z2-9]{6}$/;
 const TOKEN=/^[a-f0-9]{48}$/;
@@ -73,7 +73,7 @@ export class BearRoom {
   if(request.method==='GET'&&u.pathname==='/socket'){
    if(request.headers.get('upgrade')?.toLowerCase()!=='websocket')return error('Se necesita una conexión de juego',426);
    const token=u.searchParams.get('token')||'';
-   const p=TOKEN.test(token)&&this.room.players.find(x=>x.token===token);
+   const p=TOKEN.test(token)&&this.room.players.find(x=>x.token===token&&!x.left);
    if(!p)return error('Sesión no válida',403);
    // One active socket per player; stale close events cannot revoke its replacement.
    const old=this.live(p);const pair=new WebSocketPair(),client=pair[0],server=pair[1];
@@ -92,6 +92,10 @@ export class BearRoom {
   if(m.type==='start'){
    if(!begin(this.room,p.id)){return this.respond(ws,'El anfitrión necesita al menos dos jugadores conectados')}
    this.persist();this.broadcast();this.startTimer();
+  } else if(m.type==='next-map'){
+   if(!Number.isSafeInteger(m.mapNumber)||!nextMap(this.room,p.id,Date.now(),m.mapNumber))
+    return this.respond(ws,'Todavía no se puede comenzar el siguiente mapa');
+   this.persist();this.broadcast();this.ctx.waitUntil(this.ctx.storage.setAlarm(this.room.expiresAt));this.startTimer();
   } else if(m.type==='input'){handleInput(this.room,p,m)}
   else if(m.type==='leave'){try{ws.close(1000,'Saliste de la sala')}catch{};this.disconnect(ws,true)}
  }
@@ -101,7 +105,10 @@ export class BearRoom {
   if(this.live(p).some(x=>x!==ws&&x.readyState===1))return;
   p.connected=false;p.offlineAt=Date.now();
   if(explicit&&this.room.phase==='lobby')this.room.players=this.room.players.filter(x=>x!==p);
-  else if(explicit&&(p.status==='racing'||(this.room.phase==='countdown'&&p.status==='waiting')))p.status='disconnected';
+  else if(explicit){
+   p.left=true;
+   if(p.status==='racing'||(this.room.phase==='countdown'&&p.status==='waiting'))p.status='disconnected';
+  }
   if((this.room.phase==='countdown'||this.room.phase==='racing')&&!this.room.players.some(x=>x.status==='waiting'||x.status==='racing'))finish(this.room,Date.now());
   pruneLobby(this.room);this.persist();this.broadcast();
  }

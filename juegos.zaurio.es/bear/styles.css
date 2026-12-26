@@ -93,3 +93,35 @@
  .menu h1{letter-spacing:-.06em;white-space:nowrap}
  .menu h1 em{margin-left:.22em;letter-spacing:-.04em;word-spacing:.06em}
 }
+
+/* Map campaign: cinematic title card, compact score labels and accumulated results. */
+.race-intro-card{position:absolute;left:50%;bottom:clamp(100px,18vh,230px);transform:translateX(-50%);width:min(90%,560px);text-align:center;pointer-events:none;color:#fff4d5;text-shadow:0 3px 20px #000b}
+.race-intro-card>span{display:inline-block;font-size:12px;letter-spacing:.25em;font-weight:850;color:var(--gold);border-bottom:1px solid #ffda8b80;padding:0 14px 7px}
+.race-intro-card h2{margin:12px 0 5px;font-size:clamp(34px,6.6vw,65px);font-weight:900;line-height:1.04;letter-spacing:-.055em}
+.race-intro-card p{font-size:clamp(12px,2.4vw,16px);font-weight:650;margin:0 0 14px;color:#ffe9c6}
+.race-intro-card strong{display:block;color:var(--gold);font-size:clamp(22px,6vw,62px);font-weight:950;line-height:1.06;letter-spacing:-.045em}
+body.race-intro .hud-grid,body.race-intro .standings,body.race-intro .mobile-controls,body.race-intro .skill-indicator,body.race-intro #announcement{visibility:hidden}
+body.race-intro .vignette{opacity:.34}
+body.race-intro .quit-practice{bottom:max(15px,env(safe-area-inset-bottom))}
+#roundLabel{color:var(--gold);font-size:9px}
+#biome{font-size:12px;letter-spacing:normal;color:#f5e5c4;margin-top:3px}
+#distance{white-space:nowrap;letter-spacing:0;font-variant-numeric:tabular-nums}
+#roundScore,#raceStatus{display:block;font-size:10px;line-height:1.35}
+#roundScore{color:#f3d9ac}
+.score-card strong{overflow-wrap:anywhere}
+.results{padding:21px 23px}
+.results h2{margin:10px 0 6px}
+.results #resultText{margin-bottom:11px}
+.result-score-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.result-score-grid>div{min-width:0;padding:10px 12px;border:1px solid #ffffff26;border-radius:12px;background:#ffffff09}
+.result-score-grid>div:last-child{border-color:#ffda8b80;background:#ffda8b15}
+.result-score-grid span,.next-map-preview span{display:block;font-size:10px;font-weight:800;letter-spacing:.09em;color:var(--muted)}
+.result-score-grid strong{display:block;margin-top:4px;font-size:clamp(23px,6vw,34px);line-height:1.05;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--gold)}
+.next-map-preview{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px;padding:9px 10px;border:1px solid #ffffff25;border-radius:10px;background:#ffffff08}
+.next-map-preview strong{font-size:14px;color:#f6e2b9;text-align:right}
+.results .players{margin:0 0 12px}
+.results .players li{padding:8px 10px;gap:7px}
+.results .players li small{text-align:right;white-space:normal;flex-shrink:0;max-width:45%;font-size:10px}
+.results #nextHint{font-size:12px;margin:9px 0 0;line-height:1.35;color:#ddd9c9}
+@media(max-width:600px){#biome{font-size:11px}#roundLabel{font-size:8px}#roundScore,#raceStatus{font-size:9px}.results{padding:15px}.results h2{font-size:28px}.result-score-grid>div{padding:8px 9px}.next-map-preview{padding:8px}.race-intro-card{bottom:clamp(88px,19vh,158px)}}
+@media(max-width:350px){.score-card strong{font-size:21px}#roundScore{font-size:8px}.race-intro-card h2{font-size:34px}}

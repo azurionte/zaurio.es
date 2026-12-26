@@ -93,7 +93,7 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
     void main(){
      float depth=texture2D(tDepth,vUv).x;
      vec3 endPoint=worldAt(vUv,min(depth,.99999));vec3 dir=normalize(endPoint-cameraWorld);
-     float distanceToSurface=min(length(endPoint-cameraWorld),52.);
+     float distanceToSurface=min(length(endPoint-cameraWorld),38.);
      // Single-scattering volume: forward scattering towards the real sun,
      // exponential height haze, and Beer-Lambert extinction along the ray.
      // A modest side/back contribution keeps the shafts readable in the lobby.
@@ -122,11 +122,13 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
      }
      // The scene already contains its biome fog: do not wash out the terrain.
      // Only illuminated air contributes to the visible golden shafts.
-     float haze=clamp((1.-transmittance)*.065,0.,.04);
+     float haze=0.; // Existing scene fog already handles aerial perspective; never double it in post.
      // The broad atmosphere is subdued; light shafts that physically skirt
      // tree shadows retain their full strength and warm contrast.
-     float farFade=1.-.55*smoothstep(34.,52.,distanceToSurface);
-     float rayAmount=clamp((scattering*.31+min(scattering*.70,edgeScatter*1.95))*phase*farFade*(depth>.99999?.06:1.),0.,.25);
+     float farFade=1.-.83*smoothstep(18.,38.,distanceToSurface);
+     // No general golden mist. Retain the sunlit gaps adjacent to actual canopy
+     // shadow, at low density, and never paint them over the sky.
+     float rayAmount=clamp((scattering*.035+min(scattering*.92,edgeScatter*2.7))*phase*farFade*(depth>.99999?0.:1.),0.,.14);
      float ao=0.;
      // Screen-space ambient occlusion: reconstruct the receiver normal from
      // the actual depth buffer, then integrate near-field hemisphere blockers.
@@ -200,12 +202,24 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
       addSample(cell+vec2(0.,1.),(1.-f.x)*f.y,z,sum,weights);
       addSample(cell+vec2(1.,1.),f.x*f.y,z,sum,weights);
       vec3 e=weights>.00005?sum/weights:texture2D(tEffects,vUv).rgb;
-      color=mix(color,fogColor,e.b);color+=mistColor*e.g;color*=1.-e.r;
-      // Preserve the existing sunset filmic colour separation and vignette.
-      float lum=dot(color,vec3(.2126,.7152,.0722));vec3 grade=mix(color,vec3(lum),biome==2.? .08:.035);
-      grade=mix(grade*vec3(.88,.96,1.07),grade*vec3(1.10,1.015,.85),smoothstep(.10,.85,lum));
-      vec2 centered=(vUv-.5)*vec2(1.,.80);float vignette=1.-.15*smoothstep(.22,.75,length(centered));
-      gl_FragColor=vec4(max(vec3(0.),(grade*.97+max(vec3(0.),grade-vec3(.06))*.025)*vignette*exposureBias),1.);
+      color=(color+mistColor*e.g)*(1.-e.r);
+      // A restrained scene-linear grade before the filmic shoulder: neutral
+      // whites, subtly cooler shadow colour, deep but readable blacks and
+      // natural saturation. The key light itself still supplies warm sunset.
+      float lum=dot(color,vec3(.2126,.7152,.0722));
+      float highlights=smoothstep(.22,1.4,lum);
+      vec3 balance=biome==2.?mix(vec3(.935,1.013,1.065),vec3(.985,1.0,1.022),highlights):
+       mix(vec3(.945,1.023,1.086),vec3(.975,1.003,1.030),highlights);
+      vec3 grade=color*balance;
+      float y=dot(grade,vec3(.2126,.7152,.0722));
+      float saturation=biome==2.?mix(1.03,1.0,highlights):mix(1.11,1.035,highlights);
+      grade=max(vec3(0.),mix(vec3(y),grade,saturation));
+      // Retain the toe and shoulder of ACES while adding only a mild mid-tone
+      // contrast curve; no extra bleach, colour split or crushed shadows.
+      grade*=mix(.94,1.045,smoothstep(.045,.65,y));
+      vec2 centered=(vUv-.5)*vec2(1.,.80);
+      float vignette=1.-.055*smoothstep(.30,.82,length(centered));
+      gl_FragColor=vec4(max(vec3(0.),grade*vignette*exposureBias),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`});
@@ -218,7 +232,7 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
     renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);
     const u=pass.uniforms;u.invProjection.value.copy(camera.projectionMatrixInverse);u.projectionScale.value.set(camera.projectionMatrix.elements[0]*.5,camera.projectionMatrix.elements[5]*.5);u.invView.value.copy(camera.matrixWorld);u.cameraWorld.value.setFromMatrixPosition(camera.matrixWorld);u.lightDir.value.copy(sun.position).sub(sun.target.position).normalize();
     u.tShadow.value=sun.shadow.map?.texture||target.texture;u.shadowEnabled.value=sun.castShadow&&sun.shadow.map?1:0;u.shadowMatrix.value.copy(sun.shadow.matrix);u.shadowTexel.value.set(1/Math.max(1,sun.shadow.mapSize.x),1/Math.max(1,sun.shadow.mapSize.y));u.fogColor.value.copy(scene.fog.color);u.time.value=t;
-    u.biome.value=biome==='snow'?2:biome==='river'?1:0;u.mistColor.value.setHex(biome==='snow'?0xffc59c:0xffb96c);u.fogStrength.value=biome==='snow'?.010:biome==='river'?.015:.018;
+    u.biome.value=biome==='snow'?2:biome==='river'?1:0;u.mistColor.value.setHex(biome==='snow'?0xffe2c5:0xffd0a1);u.fogStrength.value=biome==='snow'?.0045:biome==='river'?.0058:.0065;
     quad.material=pass;renderer.setRenderTarget(effectsTarget);renderer.render(screen,postCamera);
     quad.material=softPass;renderer.setRenderTarget(softTarget);renderer.render(screen,postCamera);renderer.setRenderTarget(null);
     quad.material=composite;renderer.render(screen,postCamera);

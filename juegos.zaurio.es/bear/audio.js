@@ -52,7 +52,7 @@ function ease(param,value,at,seconds=.14){
 }
 export function createAudio(toggle){
  let ctx=null, master=null, ambience=null, music=null, effects=null, windGain=null, riverGain=null, noise=null;
- let musicChannel=null,musicMode='lobby';
+ let musicChannel=null,musicMode='lobby',cinematicIntro=false;
  let muted=readPref(), unavailable=false, disconnected=false, scene='menu', biome='forest', ticker=null,suspendTimer=null,
      nextMusic=0,musicBar=0,nextBird=0,previous=null,footDistance=0,lastFoot=0,lastCue={};
  let unlockPromise=null,sessionTypeBefore=null;
@@ -73,7 +73,7 @@ export function createAudio(toggle){
   if(!ctx)return;
   const t=ctx.currentTime, racing=scene==='hud', snow=biome==='snow', river=biome==='river';
   ease(master.gain,muted||hidden()?0:disconnected?.38:.93,t,.22);
-  ease(music.gain,disconnected?.24:racing?.84:scene==='results'?.71:.84,t,.6);
+  ease(music.gain,disconnected?.24:racing?(cinematicIntro?.58:.84):scene==='results'?.71:.84,t,.6);
   ease(ambience.gain,racing?.39:scene==='results'?.25:.36,t,.6);
   ease(effects.gain,disconnected?.20:.78,t,.25);
   ease(windGain.gain,snow?.18:racing?.15:.12,t,.6);
@@ -167,7 +167,7 @@ export function createAudio(toggle){
  function setScene(value){if(value===scene)return;scene=value;switchTheme(value==='hud'?'race':'lobby');mix();}
  function setBiome(value){if(!['forest','river','snow'].includes(value)||value===biome)return;biome=value;mix();}
  function setDisconnected(value){value=!!value;if(disconnected===value)return;disconnected=value;previous=null;footDistance=0;mix();}
- function resetState(){previous=null;footDistance=0;lastCue={};lastFoot=0;setDisconnected(false);}
+ function resetState(){previous=null;footDistance=0;lastCue={};lastFoot=0;cinematicIntro=false;setDisconnected(false);mix();}
  function pan(destination,value=0){
   if(typeof ctx.createStereoPanner!=='function')return destination;
   const p=ctx.createStereoPanner();p.pan.value=value;p.connect(destination);return p;
@@ -261,13 +261,24 @@ export function createAudio(toggle){
  }
  function sync(state,me){
   if(!state||!me)return;setBiome(state.biome);
-  const current={id:me.id,phase:state.phase,elapsed:state.elapsed||0,countdown:state.countdown||0,lane:me.lane||0,y:me.y||0,dist:me.distance||0,score:me.score||0,inv:me.inventory||0,status:me.status};
+  const current={id:me.id,mapNumber:state.mapNumber??1,phase:state.phase,elapsed:state.elapsed||0,countdown:Math.ceil(state.countdown||0),lane:me.lane||0,y:me.y||0,dist:me.distance||0,score:me.score||0,inv:me.inventory||0,status:me.status};
   const old=previous;previous=current;
-  if(!old||old.id!==current.id||current.elapsed<old.elapsed-.05||disconnected||hidden()){
+  // The camera introduction occupies the first three of the six countdown seconds.
+  // Keep the existing race arrangement flowing, but let the forest breathe before 3-2-1.
+  const intro=current.phase==='countdown'&&current.countdown>3;
+  if(intro!==cinematicIntro){cinematicIntro=intro;mix();}
+  // A new map is a new position/inventory baseline, never a pickup, penalty or fall.
+  if(!old||old.id!==current.id||old.mapNumber!==current.mapNumber||current.elapsed<old.elapsed-.05||disconnected||hidden()){
    footDistance=0;return;
   }
-  if(current.phase==='countdown'&&current.countdown!==old.countdown)cue('count');
-  if(current.phase==='racing'&&old.phase==='countdown')cue('go');
+  if(current.phase==='countdown'){
+   if(current.countdown>=1&&current.countdown<=3&&(old.phase!=='countdown'||current.countdown<old.countdown))cue('count');
+   footDistance=0;return;
+  }
+  if(current.phase==='racing'&&old.phase==='countdown'){
+   if(current.status==='racing')cue('go');
+   footDistance=0;return;
+  }
   if(current.status!=='racing'&&old.status==='racing'){
    cue(current.status==='finished'?'finish':'fall');footDistance=0;return;
   }
