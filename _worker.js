@@ -1,3 +1,5 @@
+import { handleBearAPI } from './workers/bear-room.js';
+export { BearRoom } from './workers/bear-room.js';
 import dinoCompraAssets from './workers/dinofit-compra-assets.mjs';
 
 const DEFAULT_SUPABASE_URL = "https://adpjitccwwvlydrtvvqk.supabase.co";
@@ -1193,6 +1195,9 @@ export default {
     const host = url.hostname;
     let path = url.pathname;
     const search = url.search;
+    if (host === 'juegos.zaurio.es' && (path === '/bear/api' || path.startsWith('/bear/api/'))) {
+      return handleBearAPI(request, env);
+    }
     if (host === "herramientas.zaurio.es" && Object.hasOwn(dinoCompraAssets,path) && (request.method === "GET" || request.method === "HEAD")) {
       const [type, body] = dinoCompraAssets[path];
       return new Response(request.method === "HEAD" ? null : body, {
