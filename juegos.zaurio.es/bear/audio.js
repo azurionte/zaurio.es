@@ -34,27 +34,29 @@ export function createAudio(toggle){
  let ctx=null, master=null, ambience=null, music=null, effects=null, windGain=null, riverGain=null, noise=null;
  let muted=readPref(), unavailable=false, disconnected=false, scene='menu', biome='forest', ticker=null,suspendTimer=null,
      nextMusic=0,musicBar=0,nextBird=0,previous=null,footDistance=0,lastFoot=0,lastCue={};
- let unlockPromise=null;
+ let unlockPromise=null,sessionTypeBefore=null;
  const hidden=()=>document.hidden;
  const running=()=>!!ctx&&ctx.state==='running'&&!muted&&!hidden()&&!unavailable;
  const makeGain=(volume=1)=>{const g=ctx.createGain();g.gain.value=volume;return g;};
  const refreshToggle=()=>{
   if(!toggle)return;
   toggle.setAttribute('aria-pressed',String(muted));
-  toggle.classList.toggle('is-muted',muted||unavailable);
-  toggle.title=unavailable?'Sonido no disponible':muted?'Activar sonido':'Silenciar sonido';
-  if(unavailable){toggle.disabled=true;toggle.setAttribute('aria-label','Sonido no disponible');}
+  const needsActivation=!running();
+  toggle.classList.toggle('is-muted',muted||unavailable||needsActivation);
+  const label=unavailable?'Sonido no disponible':muted||needsActivation?'Activar sonido':'Silenciar sonido';
+  toggle.title=label;toggle.setAttribute('aria-label',label);
+  if(unavailable)toggle.disabled=true;
  };
  refreshToggle();
  const mix=()=>{
   if(!ctx)return;
   const t=ctx.currentTime, racing=scene==='hud', snow=biome==='snow', river=biome==='river';
-  ease(master.gain,muted||hidden()?0:disconnected?.28:.78,t,.22);
-  ease(music.gain,disconnected?.13:racing?.14:scene==='results'?.18:.23,t,.6);
-  ease(ambience.gain,racing?.25:scene==='results'?.14:.24,t,.6);
-  ease(effects.gain,disconnected?.13:.40,t,.25);
-  ease(windGain.gain,snow?.25:racing?.16:.13,t,.6);
-  ease(riverGain.gain,river?.14:0,t,.6);
+  ease(master.gain,muted||hidden()?0:disconnected?.38:.93,t,.22);
+  ease(music.gain,disconnected?.19:racing?.58:scene==='results'?.52:.66,t,.6);
+  ease(ambience.gain,racing?.48:scene==='results'?.30:.45,t,.6);
+  ease(effects.gain,disconnected?.20:.78,t,.25);
+  ease(windGain.gain,snow?.32:racing?.25:.20,t,.6);
+  ease(riverGain.gain,river?.24:0,t,.6);
  };
  function init(){
   const AC=window.AudioContext||window.webkitAudioContext;
@@ -81,7 +83,7 @@ export function createAudio(toggle){
    const gust=ctx.createOscillator(),gustAmount=makeGain(65);gust.type='sine';gust.frequency.value=.11;gust.connect(gustAmount).connect(low.frequency);gust.start();
    const stream=ctx.createBiquadFilter();stream.type='bandpass';stream.frequency.value=1550;stream.Q.value=.55;
    riverGain=makeGain(0);src.connect(stream).connect(riverGain).connect(ambience);src.start();
-   ctx.onstatechange=()=>{if(ctx?.state==='running'&&!muted&&!hidden()){mix();startTicker();}else stopTicker();};
+   ctx.onstatechange=()=>{if(ctx?.state==='running'&&!muted&&!hidden()){mix();startTicker();}else stopTicker();refreshToggle();};
    mix();return true;
   }catch{try{ctx?.close()?.catch(()=>{});}catch{}ctx=null;unavailable=true;refreshToggle();return false;}
  }
@@ -92,25 +94,38 @@ export function createAudio(toggle){
   ticker=setInterval(schedule,120);schedule();
  }
  function stopTicker(){if(ticker!==null){clearInterval(ticker);ticker=null;}}
- async function unlock(){
+ function mediaPlayback(){
+  // Safari's automatic/ambient Web Audio route respects the iPhone's silent switch.
+  // This is intentional game media after a genuine tap, not a notification sound.
+  try{const session=navigator.audioSession;if(session){if(sessionTypeBefore===null)sessionTypeBefore=session.type;session.type='playback';}}catch{}
+ }
+ function releaseMediaPlayback(){
+  try{const session=navigator.audioSession;if(session&&sessionTypeBefore!==null&&session.type==='playback')session.type=sessionTypeBefore;}catch{}sessionTypeBefore=null;
+ }
+ async function unlock(fromGesture=false){
   if(muted||hidden()||unavailable)return false;
   clearTimeout(suspendTimer);suspendTimer=null;
+  if(fromGesture)mediaPlayback();
   if(!ctx&&!init())return false;
-  // Call resume directly from the gesture dispatch before any asynchronous work.
-  if(ctx.state==='running'){mix();startTicker();return true;}
-  if(unlockPromise)return unlockPromise;
+  if(ctx.state==='running'){mix();startTicker();refreshToggle();return true;}
+  // An early touch pointerdown, or a background resume, can hang forever in Safari.
+  // Never let that promise prevent a later trusted touchend/pointerup/click from
+  // calling resume directly during the actual transient user activation.
+  if(unlockPromise&&!fromGesture)return unlockPromise;
+  let attempt;
   try{
-   unlockPromise=Promise.resolve(ctx.resume()).then(()=>{if(running()){mix();startTicker();return true;}return false;},()=>false);
-   return await unlockPromise;
-  }catch{return false;}finally{unlockPromise=null;}
+   const resumed=ctx.resume();
+   attempt=Promise.race([Promise.resolve(resumed),new Promise(resolve=>setTimeout(resolve,900))]).then(()=>{if(running()){mix();startTicker();}refreshToggle();return running();},()=>{refreshToggle();return false;});
+   unlockPromise=attempt;return await attempt;
+  }catch{refreshToggle();return false;}finally{if(unlockPromise===attempt)unlockPromise=null;}
  }
  function quiet(suspend=true){
   if(!ctx)return;stopTicker();ease(master.gain,0,ctx.currentTime,.11);clearTimeout(suspendTimer);
-  if(suspend)suspendTimer=setTimeout(()=>{if(ctx&&(muted||hidden())&&ctx.state==='running')ctx.suspend().catch(()=>{});},180);
+  if(suspend)suspendTimer=setTimeout(()=>{if(ctx&&(muted||hidden())){if(ctx.state==='running')ctx.suspend().catch(()=>{});releaseMediaPlayback();refreshToggle();}},180);
  }
  function mute(value){
   muted=!!value;persist(muted);refreshToggle();
-  if(muted)quiet();else unlock().then(ok=>{if(ok)cue('menu');});
+  if(muted)quiet();else unlock(true).then(ok=>{if(ok)cue('menu');});
  }
  function setScene(value){if(value===scene)return;scene=value;mix();}
  function setBiome(value){if(!['forest','river','snow'].includes(value)||value===biome)return;biome=value;mix();}
@@ -225,24 +240,27 @@ export function createAudio(toggle){
  function gesture(e){
   if(!e.isTrusted||e.target?.closest?.('#soundToggle')||e.repeat)return;
   if(e.type==='keydown'&&['Shift','Control','Meta','Alt','Escape'].includes(e.key))return;
-  unlock();
+  if(e.type==='pointerdown'&&e.pointerType!=='mouse')return;
+  if(e.type==='pointerup'&&e.pointerType==='mouse')return;
+  unlock(true);
  }
  document.addEventListener('pointerdown',gesture,{capture:true,passive:true});
+ document.addEventListener('pointerup',gesture,{capture:true,passive:true});
  document.addEventListener('touchend',gesture,{capture:true,passive:true}); // iOS fallback, still a genuine gesture
  document.addEventListener('keydown',gesture,true);
  document.addEventListener('click',e=>{
   if(!e.isTrusted||e.target?.closest?.('#soundToggle'))return;
   const b=e.target?.closest?.('button,a');
-  if(b?.disabled||!b||b.closest('#hud')){unlock();return;}
-  unlock().then(ok=>{if(ok)cue('menu');});
+  if(b?.disabled||!b||b.closest('#hud')){unlock(true);return;}
+  unlock(true).then(ok=>{if(ok)cue('menu');});
  },true);
- document.addEventListener('change',e=>{if(e.isTrusted&&e.target?.matches?.('#menu select,#menu input[type=color]'))unlock().then(ok=>{if(ok)cue('menu');});});
+ document.addEventListener('change',e=>{if(e.isTrusted&&e.target?.matches?.('#menu select,#menu input[type=color]'))unlock(true).then(ok=>{if(ok)cue('menu');});});
  document.addEventListener('visibilitychange',()=>{
   previous=null;footDistance=0;
   if(hidden())quiet();else if(ctx&&!muted)unlock();
  });
- addEventListener('pagehide',()=>{if(ctx){quiet(false);ctx.suspend().catch(()=>{});}});
+ addEventListener('pagehide',()=>{if(ctx){quiet(false);ctx.suspend().catch(()=>{});releaseMediaPlayback();}});
  addEventListener('pageshow',()=>{if(ctx&&!muted&&!hidden())unlock();});
- if(toggle)toggle.addEventListener('click',e=>{if(e.isTrusted)mute(!muted);});
+ if(toggle)toggle.addEventListener('click',e=>{if(!e.isTrusted)return;if(muted){mute(false);return;}if(!running()){unlock(true).then(ok=>{if(ok)cue('menu');});return;}mute(true);});
  return {setScene,setBiome,setDisconnected,resetState,sync,cue,unlock};
 }
