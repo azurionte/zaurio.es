@@ -89,3 +89,7 @@
 @media(min-width:601px) and (min-aspect-ratio:4/5) and (max-height:690px){
  .menu h1{font-size:42px}
 }
+@media(max-width:600px),(max-aspect-ratio:4/5){
+ .menu h1{letter-spacing:-.06em;white-space:nowrap}
+ .menu h1 em{margin-left:.22em;letter-spacing:-.04em;word-spacing:.06em}
+}
