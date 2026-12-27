@@ -1,27 +1,77 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101c17"><meta name="description" content="Corre, salta, atrapa peces y compite con tus amigos en Bear With Me."><title>Bear With Me · Juegos Zaurio</title><link rel="stylesheet" href="/bear/styles.css"><script type="importmap">{"imports":{"three":"/bear/vendor/three.module.js","three/addons/":"/bear/vendor/addons/"}}</script></head>
-<body><main id="app">
+<html lang="es" data-bear-startup="loading"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101c17"><meta name="description" content="Corre, salta, atrapa peces y compite con tus amigos en Bear With Me."><title>Bear With Me · Juegos Zaurio</title><style>
+/* Critical first paint: only this one startup surface is visible before a complete 3D frame. */
+html[data-bear-startup]{background:#101c17;color:#faf8ea;color-scheme:dark;font-family:system-ui,-apple-system,sans-serif}
+html[data-bear-startup] body{margin:0}
+html[data-bear-startup] #app>*:not(#bearStartup):not(#fatal){visibility:hidden!important}
+#bearStartup{display:none}
+html[data-bear-startup] #bearStartup{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:14px;background:radial-gradient(ellipse at 50% 30%,#253c2b,#101c17 68%);z-index:4}
+#bearStartup strong{font-size:clamp(36px,10vw,64px);font-weight:900;letter-spacing:-.06em;line-height:.95;color:#faf8ea}
+#bearStartup strong span{color:#ffcf77}
+#bearStartup p{font-size:13px;font-weight:600;letter-spacing:.08em;color:#d4dfca;margin:0}
+#bearStartupRetry{display:none}
+html[data-bear-startup="failed"] #bearStartup p{display:none}
+html[data-bear-startup="failed"] #bearStartupRetry{display:block;color:#ffcf77;background:#101c17;border:1px solid #ffcf77;padding:12px;border-radius:12px;font:inherit}
+</style><script>
+(()=>{const root=document.documentElement;let timer=0;window.bearStartupFinish=()=>{clearTimeout(timer);if(root.dataset.bearStartup==="loading")root.removeAttribute("data-bear-startup");};window.bearStartupFailed=(message)=>{clearTimeout(timer);if(root.dataset.bearStartup!=="loading")return;root.dataset.bearStartup="failed";const fatal=document.getElementById("fatal");if(fatal){if(message)fatal.textContent=message;fatal.hidden=false;}};timer=setTimeout(()=>window.bearStartupFailed("No se pudo cargar el mundo 3D. Vuelve a intentarlo."),25000);})();
+</script><link rel="stylesheet" href="/bear/styles.css"><script type="importmap">{"imports":{"three":"/bear/vendor/three.module.js","three/addons/":"/bear/vendor/addons/"}}</script></head>
+<body><main id="app"><div id="bearStartup"><strong>BEAR<br><span>WITH ME</span></strong><p role="status">Cargando…</p><button id="bearStartupRetry" type="button" onclick="location.reload()">Reintentar</button></div>
 <canvas id="world" aria-label="Mundo tridimensional de Bear With Me"></canvas>
 <div class="vignette"></div>
 <header class="topbar"><a href="/" class="home">ZAURIO<span> / JUEGOS</span></a><div class="topbar-status"><span id="connection" class="pill">Listo para jugar</span><button id="quitPractice" class="quit-practice" type="button" hidden>Salir</button><button type="button" id="soundToggle" class="sound-toggle" aria-label="Silenciar sonido" aria-pressed="false" title="Silenciar sonido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z"/><path class="sound-waves" d="M15.5 9c1.5 1.7 1.5 4.3 0 6M18 5.8a9 9 0 0 1 0 12.4"/><path class="sound-cross" d="m16 9 5 6m0-6-5 6"/></svg></button></div></header>
-<section id="menu" class="panel menu">
-<div class="menu-heading"><div class="eyebrow"><span class="dot"></span> AVENTURA EN LA NATURALEZA</div>
-<h1>BEAR<br><em>WITH ME</em><span class="fish-mark" aria-hidden="true">✦</span></h1>
-<p class="intro">Corre, salta, atrapa peces. Solo o con tu manada.</p></div>
-<div class="setup-grid"><div class="stack"><label for="name">Tu nombre</label><input id="name" maxlength="24" autocomplete="nickname" placeholder="Tu nombre" value="Oso"></div>
-<div class="stack"><label for="biomeSelect">Bioma</label><select id="biomeSelect"><option value="forest">Bosque</option><option value="river">Río y montañas</option><option value="snow">Nieve</option><option value="desert">Desierto</option></select></div></div>
-<fieldset class="bear-field"><legend>Elige tu oso</legend><div class="bear-options"><button type="button" class="choose active" data-bear="brown" aria-pressed="true"><span aria-hidden="true">🐻</span>Pardo</button><button type="button" class="choose" data-bear="panda" aria-pressed="false"><span aria-hidden="true">🐼</span>Panda</button><button type="button" class="choose" data-bear="polar" aria-pressed="false"><span aria-hidden="true">🐻‍❄️</span>Polar</button></div></fieldset>
-<fieldset class="accessory-field"><legend>Accesorio</legend><div class="customize"><select id="accessory" aria-label="Accesorio"><option value="none">Sin accesorio</option><option value="hat">Sombrero</option></select><label class="color" id="hatColor" hidden title="Color del sombrero"><span>Color</span><input id="color" type="color" value="#dba94a" aria-label="Color del sombrero"></label></div></fieldset>
-<div class="buttons"><div class="play-choices"><button id="solo" class="primary"><span aria-hidden="true">▶</span> Jugar solo</button><button id="create">Crear sala <span aria-hidden="true">→</span></button></div><div class="join"><input id="code" maxlength="6" aria-label="Código de sala" placeholder="CÓDIGO DE SALA" autocapitalize="characters" spellcheck="false"><button id="join">Unirme</button></div></div>
-<p id="error" class="error" role="alert"></p>
-<div class="menu-footer"><div class="control-hint">← → Cambiar de camino · Espacio para saltar · E para lanzar ardilla</div><a class="credits" href="/bear/credits.html" target="_blank" rel="noopener">Créditos</a></div>
+<svg class="game-icons" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="icon-paw" viewBox="0 0 32 32"><path fill="currentColor" d="M7.5 13.7a4 5.2-20 1 1-3.4-9.4 4 5.2-20 0 1 3.4 9.4ZM15.2 11.6a3.75 5.3-7 1 1-1.3-10.4 3.75 5.3-7 0 1 1.3 10.4ZM23 13a3.8 5-12 1 1-2.2-9.9A3.8 5-12 0 1 23 13Zm6.3 5.8a3.4 4.7 24 1 1 2.8-8.5 3.4 4.7 24 0 1-2.8 8.5ZM15.7 15c4.5-1.7 8.1 3.7 10.3 7 2.6 4.7-.5 8.3-5.3 7.3-3.3-.7-5.6-.9-8.7.2-5.5 2-9.3-1.4-7.3-6.1 1.6-3.7 6.4-6.8 11-8.4Z"/></symbol>
+<symbol id="bear-brown" viewBox="0 0 64 58"><circle cx="12" cy="16" r="10" fill="#795039"/><circle cx="52" cy="16" r="10" fill="#795039"/><circle cx="12" cy="16" r="6" fill="#a16b47"/><circle cx="52" cy="16" r="6" fill="#a16b47"/><path d="M6 31C6 14 17 7 32 7s26 7 26 24c0 16-11 24-26 24S6 47 6 31Z" fill="#9b6542"/><path d="M9 29C13 15 23 11 32 11c11 0 21 5 24 15-9-5-17-7-24-7-8 0-15 2-23 10Z" fill="#bd8353"/><ellipse cx="32" cy="41" rx="14" ry="11" fill="#d3a071"/><ellipse cx="21" cy="29" rx="3.1" ry="3.6" fill="#171c19"/><ellipse cx="43" cy="29" rx="3.1" ry="3.6" fill="#171c19"/><path d="M25 37c0-3 14-3 14 0 0 3-4 6-7 6s-7-3-7-6Z" fill="#30231d"/><path d="M32 43v3m-5 0 5 2 5-2" stroke="#67442f" stroke-width="1.5" stroke-linecap="round" fill="none"/></symbol>
+<symbol id="bear-panda" viewBox="0 0 64 58"><circle cx="12" cy="16" r="10" fill="#17211f"/><circle cx="52" cy="16" r="10" fill="#17211f"/><path d="M5 31C5 14 17 7 32 7s27 7 27 24c0 16-12 24-27 24S5 47 5 31Z" fill="#f3f0e2"/><path d="M10 25c-3 8 3 16 11 15 7-1 12-10 7-15-5-5-14-6-18 0Zm44 0c3 8-3 16-11 15-7-1-12-10-7-15 5-5 14-6 18 0Z" fill="#26302d"/><ellipse cx="21" cy="30" rx="3" ry="3.6" fill="#0c1411"/><ellipse cx="43" cy="30" rx="3" ry="3.6" fill="#0c1411"/><ellipse cx="20" cy="29" rx=".9" ry="1.2" fill="#f2eee2"/><ellipse cx="42" cy="29" rx=".9" ry="1.2" fill="#f2eee2"/><ellipse cx="32" cy="43" rx="12" ry="9" fill="#e1dfd4"/><path d="M25 38c0-3 14-3 14 0 0 3-4 6-7 6s-7-3-7-6Z" fill="#27302d"/><path d="M32 44v3m-5 0 5 2 5-2" stroke="#7b8078" stroke-width="1.4" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="bear-polar" viewBox="0 0 64 58"><circle cx="12" cy="16" r="10" fill="#d4e4e6"/><circle cx="52" cy="16" r="10" fill="#d4e4e6"/><circle cx="12" cy="16" r="6" fill="#a0bec4"/><circle cx="52" cy="16" r="6" fill="#a0bec4"/><path d="M6 31C6 14 17 7 32 7s26 7 26 24c0 16-11 24-26 24S6 47 6 31Z" fill="#f4f3e8"/><path d="M10 26c2-13 11-15 22-15 13 0 21 5 23 14-15-9-32-9-45 1Z" fill="#fffff5"/><ellipse cx="32" cy="41" rx="14" ry="12" fill="#d1dfe0"/><ellipse cx="21" cy="29" rx="3" ry="3.6" fill="#263633"/><ellipse cx="43" cy="29" rx="3" ry="3.6" fill="#263633"/><path d="M25 36c0-3 14-3 14 0 0 3-4 7-7 7s-7-4-7-7Z" fill="#293735"/><path d="M32 43v3m-5 0 5 2 5-2" stroke="#799193" stroke-width="1.5" stroke-linecap="round" fill="none"/></symbol>
+<symbol id="icon-hat" viewBox="0 0 32 26"><path d="M8 16 11 4q.8-2 3.1-.7l2 1 2-1q2.3-1.3 3.1.7L24 16" fill="currentColor"/><path d="M9 14h14l1 3H8Z" fill="#4b352a"/><path d="M3 16c3-2 7 0 13 0s10-2 13 0c4 3-2 7-13 7S-1 19 3 16Z" fill="currentColor"/><path d="M4 20c7 2 17 2 24 0" fill="none" stroke="#7e5631" stroke-width="1.2"/></symbol>
+<symbol id="icon-none" viewBox="0 0 28 28"><circle cx="14" cy="14" r="10.5" stroke="currentColor" stroke-width="2.1" fill="none"/><path d="m7 21 14-14" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+<symbol id="icon-play" viewBox="0 0 24 24"><path d="M7 4.5v15L20 12 7 4.5Z" fill="currentColor"/></symbol>
+<symbol id="icon-party" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 7v-2c0-3 3-4.5 7-4.5s7 1.5 7 4.5v2Zm-3-8a3.2 3.2 0 1 1 5.2 2.5c-1.7.7-2.6 1.8-2.9 3.5H1v-1.3c0-1.7 1.1-3 3-3.4A3.2 3.2 0 0 1 2 11Zm20 0a3.2 3.2 0 0 0-5.2 2.5c1.7.7 2.6 1.8 2.9 3.5H23v-1.3c0-1.7-1.1-3-3-3.4A3.2 3.2 0 0 0 22 11Z" fill="currentColor"/></symbol>
+<symbol id="icon-edit" viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l5.5-1L21 7.5 16.5 3 5 14.5 4 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="icon-ticket" viewBox="0 0 24 24"><path d="M3 6h18v4a2 2 0 1 0 0 4v4H3v-4a2 2 0 1 0 0-4V6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 8v2m0 4v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+</defs></svg>
+<section id="menu" class="game-front menu" aria-label="Menú principal">
+ <div class="game-title menu-heading"><div class="title-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#icon-paw"/></svg><span>AVENTURA SALVAJE</span></div><h1>BEAR <em>WITH ME</em></h1><p class="intro">Corre, salta, atrapa peces. Solo o con tu manada.</p></div>
+ <div class="game-dock loadout">
+  <div class="loadout-identity">
+   <div class="profile-field"><label for="name">JUGADOR</label><div class="name-editor"><input id="name" maxlength="24" autocomplete="nickname" placeholder="Tu nombre" value="Oso"/><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-edit"/></svg></div></div>
+   <fieldset class="accessory-field"><legend>ACCESORIO</legend><div class="accessory-options">
+    <select id="accessory" class="choice-source" aria-hidden="true" tabindex="-1"><option value="none">Sin accesorio</option><option value="hat">Sombrero</option></select>
+    <button type="button" class="accessory-card active" data-accessory="none" aria-pressed="true" aria-label="Sin sombrero"><svg aria-hidden="true" viewBox="0 0 28 28"><use href="#icon-none"/></svg><span>Nada</span></button>
+    <button type="button" class="accessory-card" data-accessory="hat" aria-pressed="false" aria-label="Sombrero"><svg aria-hidden="true" viewBox="0 0 32 26"><use href="#icon-hat"/></svg><span>Sombrero</span></button>
+    <label class="hat-color" id="hatColor" hidden title="Color del sombrero"><input id="color" type="color" value="#dba94a" aria-label="Color del sombrero"/><span>Color</span></label>
+   </div></fieldset>
+  </div>
+  <div class="loadout-selectors">
+   <fieldset class="bear-field"><legend>TU OSO</legend><div class="bear-options">
+    <button type="button" class="character-card choose active" data-bear="brown" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 64 58"><use href="#bear-brown"/></svg><span>Pardo</span></button>
+    <button type="button" class="character-card choose" data-bear="panda" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 64 58"><use href="#bear-panda"/></svg><span>Panda</span></button>
+    <button type="button" class="character-card choose" data-bear="polar" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 64 58"><use href="#bear-polar"/></svg><span>Polar</span></button>
+   </div></fieldset>
+   <fieldset class="biome-field"><legend>MAPA INICIAL</legend>
+    <select id="biomeSelect" class="choice-source" aria-hidden="true" tabindex="-1"><option value="forest">Bosque</option><option value="river">Río y montañas</option><option value="snow">Nieve</option><option value="desert">Desierto</option></select>
+    <div class="biome-options"><button type="button" class="biome-card active" data-biome="forest" aria-pressed="true"><span>Bosque</span></button>
+    <button type="button" class="biome-card" data-biome="river" aria-pressed="false"><span>Río y montañas</span></button>
+    <button type="button" class="biome-card" data-biome="snow" aria-pressed="false"><span>Nieve</span></button>
+    <button type="button" class="biome-card" data-biome="desert" aria-pressed="false"><span>Desierto</span></button></div>
+   </fieldset>
+  </div>
+  <div class="game-actions"><div class="play-choices"><button id="solo" class="game-cta primary"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-play"/></svg><span>Jugar solo</span></button><button id="create" class="game-cta secondary"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-party"/></svg><span>Crear sala</span></button></div>
+   <div class="join"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-ticket"/></svg><input id="code" maxlength="6" aria-label="Código de sala" placeholder="CÓDIGO" autocapitalize="characters" spellcheck="false"><button id="join">Unirme <span aria-hidden="true">→</span></button></div>
+  </div>
+  <p id="error" class="error" role="alert"></p>
+  <div class="menu-footer"><div class="control-hint">← → Cambiar de camino · Espacio para saltar · E para lanzar ardilla</div><a class="credits" href="/bear/credits.html" target="_blank" rel="noopener">Créditos</a></div>
+ </div>
 </section>
-<section id="lobby" class="panel lobby" hidden>
-<div class="eyebrow"><span class="dot"></span> LA MANADA</div>
-<h2>Preparad las patas.</h2><p id="lobbyBiome" class="lobby-biome">Bosque</p>
-<div class="roomcode"><div class="room-info"><span>INVITA A TUS AMIGOS</span><strong id="roomCode">------</strong></div><button id="copy"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copiar enlace</span></button></div>
-<div class="lobby-title"><span>Jugadores</span><span id="count">0/8</span></div><div class="room-capacity" aria-hidden="true"><div id="roomCapacity"></div></div>
-<ul id="players" class="players"></ul><div class="lobby-actions"><p id="lobbyHint" class="hint" role="status">Conectando…</p><button id="start" class="primary" disabled>Empezar carrera <span aria-hidden="true">→</span></button><button id="leave" class="subtle">Salir de la sala</button></div><p id="lobbyError" class="error" role="alert"></p></section>
+<section id="lobby" class="game-front lobby" hidden aria-label="Sala multijugador">
+ <div class="game-title lobby-heading"><div class="title-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-party"/></svg><span>LA MANADA</span></div><h2>Preparad las patas.</h2><p id="lobbyBiome" class="lobby-biome">Bosque</p></div>
+ <div class="game-dock room-dock">
+  <div class="roomcode"><div class="room-info"><span>CÓDIGO DE INVITACIÓN</span><strong id="roomCode">------</strong></div><button id="copy"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copiar enlace</span></button></div>
+  <div class="lobby-title"><span>JUGADORES</span><span id="count">0/8</span></div><div class="room-capacity" aria-hidden="true"><div id="roomCapacity"></div></div>
+  <ul id="players" class="players"></ul><div class="lobby-actions"><p id="lobbyHint" class="hint" role="status">Conectando…</p><button id="start" class="game-cta primary" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-play"/></svg><span>Empezar carrera</span></button><button id="leave" class="subtle">Salir de la sala</button></div><p id="lobbyError" class="error" role="alert"></p>
+ </div>
+</section>
 <section id="hud" hidden>
 <div class="hud-grid">
  <div class="score-card"><div class="hud-value"><span title="Total puntos">TOTAL</span><strong id="score">0</strong></div><small id="roundScore">0 en este mapa</small></div>
@@ -38,4 +88,4 @@
 </section>
 <section id="results" class="panel results" hidden><div id="resultRound" class="eyebrow">MAPA 1 · RESULTADOS</div><h2 id="winner">Meta!</h2><p id="resultText"></p><div class="result-score-grid"><div><span>ESTE MAPA</span><strong id="mapResultScore">0</strong></div><div><span>ACUMULADO</span><strong id="totalResultScore">0</strong></div></div><ol id="finalScores" class="players" aria-label="Clasificación acumulada"></ol><div class="next-map-preview"><span>SIGUIENTE MAPA</span><strong id="nextBiome">Naturaleza</strong></div><button id="again" class="primary">Siguiente mapa →</button><p id="nextHint" class="hint" role="status">Conservarás tus puntos acumulados.</p><p id="resultError" class="error" role="alert"></p><button id="backMenu" class="subtle">Volver al menú</button></section>
 <div id="fatal" class="fatal" hidden role="alert">No se pudo iniciar el mundo 3D. Comprueba que WebGL está disponible y recarga.</div>
-</main><script type="module" src="/bear/game.js"></script></body></html>
+</main><script type="module" src="/bear/game.js" onerror="bearStartupFailed('No se pudo cargar el mundo 3D. Vuelve a intentarlo.')"></script></body></html>

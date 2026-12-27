@@ -152,13 +152,15 @@ export function installCoatShader(m,kind,detailMap,guard=false){
     #endif`:'#include <normal_fragment_begin>')
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     #ifdef USE_NORMALMAP_TANGENTSPACE
+     // The authored normal map contains large muscle-shaped ridges around
+     // the scapula and croup. Reduce those baked ridges before applying
+     // the high-frequency fibers, preserving local fur without drawing
+     // separate inflated masses onto the newly continuous geometry.
+     float rearGroom=(1.-smoothstep(-.72,-.34,vBearCoatRest.z))*smoothstep(-.27,.20,vBearCoatRest.y);
+     float shoulderGroom=exp(-pow((vBearCoatRest.z-.23)/.25,2.))*smoothstep(-.23,.20,vBearCoatRest.y);
+     normal=normalize(mix(normal,nonPerturbedNormal,clamp(rearGroom*.72+shoulderGroom*.45,0.,.78)));
      vec2 hairSlope=(bearHair.gb-.5)*.53;
      normal=normalize(normal+tbn[0]*hairSlope.x+tbn[1]*hairSlope.y);
-     // The original UV wraps the croup in a radial whorl. Retain the
-     // fine albedo groom, but soften that circular normal ridge so it
-     // reads as an organic continuous fur surface instead of molded lobes.
-     float rearGroom=1.-smoothstep(-.86,-.38,vBearCoatRest.z);
-     normal=normalize(mix(normal,nonPerturbedNormal,rearGroom*.43));
     #endif
    `)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -181,7 +183,7 @@ export function installCoatShader(m,kind,detailMap,guard=false){
     #include <opaque_fragment>
    `);
  };
- m.customProgramCacheKey=()=> 'bear-coat-fibers-v9-'+kind+'-'+Number(guard);m.needsUpdate=true;
+ m.customProgramCacheKey=()=> 'bear-coat-fibers-v10-'+kind+'-'+Number(guard);m.needsUpdate=true;
 }
 
 export function createFeltHatGeometries(){
