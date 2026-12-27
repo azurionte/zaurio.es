@@ -335,6 +335,94 @@ function parseSingleByteRange(rangeHeader, totalSize) {
   };
 }
 
+// Workers Static Assets does not serve byte ranges itself. Native iOS
+// media elements require an exact 206 body and Content-Range for streaming.
+// This helper is used solely for Bear's local MP3 route, never other assets.
+function bearMusicRangeBody(body, start, end) {
+  const reader = body.getReader();
+  let offset = 0;
+  const slice = new ReadableStream({
+    async pull(controller) {
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) {
+            controller.error(new Error("Truncated Bear music asset"));
+            return;
+          }
+          const from = Math.max(0, start - offset);
+          const to = Math.min(value.byteLength, end + 1 - offset);
+          offset += value.byteLength;
+          if (to > from) controller.enqueue(value.subarray(from, to));
+          if (offset > end) {
+            controller.close();
+            // Stop consuming the full upstream file when the requested bytes
+            // have been served, especially Safari's initial two-byte probe.
+            void reader.cancel().catch(() => {});
+            return;
+          }
+          if (to > from) return;
+        }
+      } catch (error) {
+        controller.error(error);
+      }
+    },
+    cancel(reason) { return reader.cancel(reason); },
+  });
+  // Workers derives Content-Length from the body, not the header alone.
+  // FixedLengthStream guarantees correct wire length without buffering MP3s.
+  if (typeof FixedLengthStream === "function") {
+    const fixed = new FixedLengthStream(end - start + 1);
+    void slice.pipeTo(fixed.writable).catch(() => {});
+    return fixed.readable;
+  }
+  return slice;
+}
+
+async function fetchBearMusicAsset(request, env, assetUrl) {
+  const requestHeaders = new Headers(request.headers);
+  const rangeHeader = request.method === "GET" ? requestHeaders.get("Range") : null;
+  const ifRange = requestHeaders.get("If-Range");
+  requestHeaders.delete("Range");
+  requestHeaders.delete("If-Range");
+  requestHeaders.set("Accept-Encoding", "identity");
+  const asset = await env.ASSETS.fetch(new Request(assetUrl, { method: request.method, headers: requestHeaders }));
+  // Preserve actual errors, redirects and conditional 304 from the binding.
+  if (asset.status !== 200) return asset;
+  const headers = new Headers(asset.headers);
+  headers.set("Content-Type", "audio/mpeg");
+  headers.set("Accept-Ranges", "bytes");
+  headers.delete("Content-Range");
+  // HEAD and a mismatched If-Range validator describe the full representation.
+  const etag = headers.get("ETag");
+  const lastModified = headers.get("Last-Modified");
+  const validatorMatches = !ifRange || (etag && !etag.startsWith("W/") && ifRange === etag) || (lastModified && ifRange === lastModified);
+  if (!rangeHeader || !validatorMatches) {
+    return new Response(request.method === "HEAD" ? null : asset.body, { status: 200, headers });
+  }
+  const declared = headers.get("Content-Length");
+  let total = declared && /^\d+$/.test(declared) ? Number(declared) : NaN;
+  let bytes = null;
+  if (!Number.isSafeInteger(total) || total < 0 || (headers.has("Content-Encoding") && headers.get("Content-Encoding") !== "identity")) {
+    // Static assets have a platform size limit; current MP3s are under 5 MB.
+    // If metadata is absent, measure the actual unencoded representation.
+    bytes = new Uint8Array(await asset.arrayBuffer());
+    total = bytes.byteLength;
+    headers.delete("Content-Encoding");
+  }
+  const range = parseSingleByteRange(rangeHeader.trim(), total);
+  if (!range) {
+    if (!bytes) void asset.body?.cancel().catch(() => {});
+    headers.set("Content-Range", `bytes */${total}`);
+    headers.set("Content-Length", "0");
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set("Content-Range", `bytes ${range.start}-${range.end}/${total}`);
+  headers.set("Content-Length", String(range.end - range.start + 1));
+  const body = bytes ? bytes.subarray(range.start, range.end + 1) : bearMusicRangeBody(asset.body, range.start, range.end);
+  return new Response(body, { status: 206, headers });
+}
+
 function createCompositePayslipHeaders(objectName, manifest, range = null) {
   const headers = new Headers();
   headers.set("Content-Type", manifest.contentType || getPayslipUpdateContentType(objectName));
@@ -1197,6 +1285,9 @@ export default {
     const search = url.search;
     if (host === 'juegos.zaurio.es' && (path === '/bear/api' || path.startsWith('/bear/api/'))) {
       return handleBearAPI(request, env);
+    }
+    if (host === "juegos.zaurio.es" && /^\/bear\/music\/[A-Za-z0-9][A-Za-z0-9._-]*\.mp3$/.test(path) && (request.method === "GET" || request.method === "HEAD")) {
+      return fetchBearMusicAsset(request, env, new URL(`/juegos.zaurio.es${path}${search}`, url.origin));
     }
     if (host === "herramientas.zaurio.es" && Object.hasOwn(dinoCompraAssets,path) && (request.method === "GET" || request.method === "HEAD")) {
       const [type, body] = dinoCompraAssets[path];
