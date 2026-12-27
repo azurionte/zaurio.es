@@ -9,13 +9,13 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const gauss=(x,c,w)=>Math.exp(-Math.pow((x-c)/w,2));
 
 const PROPORTIONS={
- brown:{chest:1.58,barrel:1.53,rump:1.17,neck:1.31,head:1.035,belly:.090,hump:.128,back:.035,upper:1.43,lower:1.30,paw:1.25,upperZ:1.24,lowerZ:1.24,pawZ:1.18,frontX:.15,hindX:.16,frontTop:.34,frontLower:.16,frontPaw:.30,hindTop:-.72,hindLower:-.72,hindPaw:-.70},
- panda:{chest:1.53,barrel:1.63,rump:1.25,neck:1.30,head:1.045,belly:.120,hump:.056,back:.047,upper:1.46,lower:1.34,paw:1.27,upperZ:1.30,lowerZ:1.27,pawZ:1.15,frontX:.15,hindX:.16,frontTop:.28,frontLower:.09,frontPaw:.23,hindTop:-.70,hindLower:-.71,hindPaw:-.70},
- polar:{chest:1.46,barrel:1.44,rump:1.18,neck:1.27,head:1.025,belly:.073,hump:.049,back:.033,upper:1.36,lower:1.28,paw:1.26,upperZ:1.21,lowerZ:1.23,pawZ:1.22,frontX:.13,hindX:.14,frontTop:.21,frontLower:.04,frontPaw:.17,hindTop:-.74,hindLower:-.74,hindPaw:-.72}
+ brown:{chest:1.58,barrel:1.56,rump:1.14,neck:1.31,head:1.025,snout:.048,muzzle:.95,brow:.020,tail:.58,belly:.090,hump:.128,back:.035,upper:1.43,lower:1.30,paw:1.25,upperZ:1.24,lowerZ:1.24,pawZ:1.18,frontX:.15,hindX:.16,frontTop:.34,frontLower:.16,frontPaw:.30,hindTop:-.72,hindLower:-.72,hindPaw:-.70},
+ panda:{chest:1.53,barrel:1.66,rump:1.20,neck:1.30,head:1.025,snout:.010,muzzle:1.00,brow:.010,tail:.73,belly:.120,hump:.056,back:.047,upper:1.46,lower:1.34,paw:1.27,upperZ:1.30,lowerZ:1.27,pawZ:1.15,frontX:.15,hindX:.16,frontTop:.28,frontLower:.09,frontPaw:.23,hindTop:-.70,hindLower:-.71,hindPaw:-.70},
+ polar:{chest:1.47,barrel:1.52,rump:1.12,neck:1.27,head:1.015,snout:.058,muzzle:.92,brow:.015,tail:.55,belly:.073,hump:.049,back:.033,upper:1.36,lower:1.28,paw:1.26,upperZ:1.21,lowerZ:1.23,pawZ:1.22,frontX:.13,hindX:.14,frontTop:.21,frontLower:.04,frontPaw:.17,hindTop:-.74,hindLower:-.74,hindPaw:-.72}
 };
 const component=(a,i,k)=>k===0?a.getX(i):k===1?a.getY(i):k===2?a.getZ(i):a.getW(i);
 function boneFeature(name){
- if(name.startsWith('Front_')||name.startsWith('Hind_'))return {type:name.includes('Upper')?'upper':name.includes('Paw')?'paw':'lower',front:name.startsWith('Front'),side:name.endsWith('_L')?1:-1};
+ if(name.startsWith('Front_')||name.startsWith('Hind_'))return {type:name.includes('Upper')?'upper':name.includes('Paw')?'paw':name.includes('Pastern')?'pastern':'lower',front:name.startsWith('Front'),side:name.endsWith('_L')?1:-1};
  if(/^Neck/.test(name))return {type:'neck'};
  if(/^(Head|Jaw|Ear|Eye)/.test(name))return {type:'head'};
  if(/^Tail/.test(name))return {type:'tail'};
@@ -29,12 +29,13 @@ export function deformBearPoint(x,y,z,features,weights,kind,out=[0,0,0]){
   if(f.type==='torso'){
    // A broad thorax and barrel flow into the rounded haunches, not a
    // single inflated rump. Lift the grizzly's characteristic shoulder hump.
-   const chest=gauss(z,.14,.40),rump=smooth(-.33,-.83,z);
-   const lateral=lerp(lerp(c.barrel,c.rump,rump),c.chest,chest);
+   const chest=gauss(z,.14,.40),rump=smooth(-.53,-.90,z);
+   const continuousWaist=.075*gauss(z,-.43,.30)*(1-smooth(.26,.46,y));
+   const lateral=lerp(lerp(c.barrel,c.rump,rump),c.chest,chest)+continuousWaist;
    X=x*lateral;
    // Restore a continuous rounded central rump over the upper thighs,
    // rather than exaggerating the two separately posed hind muscles.
-   Z=z-.045*gauss(z,-.83,.21)*(1-smooth(.035,.21,Math.abs(x)))*smooth(-.04,.18,y);
+   Z=z-.060*gauss(z,-.83,.22)*(1-smooth(.035,.21,Math.abs(x)))*smooth(-.07,.19,y);
    const lower=(1-smooth(-.16,.19,y))*(1-.38*gauss(z,.62,.20));
    Y=y-c.belly*lower+c.hump*gauss(z,.17,.34)*smooth(.12,.46,y)+c.back*smooth(.17,.43,y)*(1-.3*chest);
   }else if(f.type==='neck'){
@@ -43,25 +44,42 @@ export function deformBearPoint(x,y,z,features,weights,kind,out=[0,0,0]){
    Y=y+c.hump*.37*gauss(z,.40,.25)*smooth(.13,.43,y)-c.belly*.24*(1-smooth(-.04,.18,y));
   }else if(f.type==='head'){
    // Snout/eyes remain aligned; their minor proportional change is shared.
-   X=x*c.head;
+   const snout=smooth(.65,.97,z);
+   X=x*lerp(c.head,c.muzzle,snout);
+   Z=z+c.snout*snout;Y=y+c.brow*gauss(z,.76,.14)*smooth(.24,.43,y)-.014*snout;
   }else if(f.type==='tail'){
-   X=x*1.04;Y=y+c.back*.23*smooth(.14,.37,y);
+   const tailBaseY=kind==='polar'?.35:kind==='panda'?.30:.25;
+   X=x*(c.tail+.13);Y=tailBaseY+(y-tailBaseY)*(c.tail+.15);
+   Z=-.82+(z+.82)*c.tail;
   }else{
    const side=f.side,front=f.front,cx=side*(front?c.frontX:c.hindX);
-   const cz=f.type==='upper'?(front?c.frontTop:c.hindTop):f.type==='lower'?(front?c.frontLower:c.hindLower):(front?c.frontPaw:c.hindPaw);
-   const width=f.type==='upper'?(front?c.upper:lerp(1,c.upper,.48)):f.type==='lower'?c.lower:c.paw;
-   const depth=f.type==='upper'?(front?c.upperZ:lerp(1,c.upperZ,.32)):f.type==='lower'?c.lowerZ:c.pawZ;
+   const cz=f.type==='upper'?(front?c.frontTop:c.hindTop):f.type==='lower'||f.type==='pastern'?(front?c.frontLower:c.hindLower):(front?c.frontPaw:c.hindPaw);
+   const width=f.type==='upper'?(front?c.upper:lerp(1,c.upper,.24)):f.type==='lower'?lerp(1.13,c.lower,smooth(-.42,-.10,y)):f.type==='pastern'?1.12:c.paw;
+   const depth=f.type==='upper'?(front?c.upperZ:lerp(1,c.upperZ,.13)):f.type==='lower'?lerp(1.12,c.lowerZ,smooth(-.42,-.11,y)):f.type==='pastern'?1.10:c.pawZ;
    // Widen the upper attachment to meet the heavier trunk. The center of
    // every paw stays where the original skeleton planted it.
-   const outward=f.type==='upper'?(front?.051:.015)*smooth(-.26,.15,y):f.type==='lower'?.009*smooth(-.38,-.05,y):0;
+   const outward=f.type==='upper'?(front?.051:.008)*smooth(-.26,.15,y):f.type==='lower'?.009*smooth(-.38,-.05,y):0;
    X=cx+(x-cx)*width+side*outward;
    if(f.type!=='upper')X=side*Math.max(.012,side*X);
    Z=z+clamp((z-cz)*(depth-1),-.052,.052);
+   // A broad, continuous croup is a bear silhouette; do not extend the
+   // two lateral hind muscles into separate, round posterior lobes.
+   if(!front&&f.type==='upper'){
+    const outerCroup=(1-smooth(-.86,-.57,z))*smooth(.12,.31,Math.abs(x))*smooth(-.10,.25,y);
+    Z+=.042*outerCroup;X-=side*.013*outerCroup;
+   }
    if(f.type==='upper')Y=y+c.hump*.18*gauss(z,.10,.46)*smooth(.04,.33,y)-c.belly*(front?.25:.10)*gauss(y,-.11,.16);
   }
   dx+=(X-x)*w;dy+=(Y-y)*w;dz+=(Z-z)*w;sum+=w;
  }
  if(sum>1e-8){dx/=sum;dy/=sum;dz/=sum;}
+ // Final continuous surface correction across the welded pelvis and the
+ // upper hind-leg patch, independent of how its bone weights were authored.
+ // A grizzly/polar bear tapers gently toward the croup, while a panda keeps
+ // the broad rounded barrel. The lower leg/paw never participates.
+ const croup=(1-smooth(-.79,-.43,z))*smooth(-.20,.12,y)*smooth(.12,.28,Math.abs(x));
+ const trim=kind==='panda'?.038:kind==='polar'?.058:.052;
+ dx-=Math.sign(x)*trim*croup;dz+=(kind==='panda'?.037:.055)*croup;
  // Keep all paw soles and the lower leg's authoritative vertical contact.
  // Fade vertical sculpting to zero well above the minimum of any species.
  dy*=smooth(-.32,-.17,y);
@@ -100,6 +118,15 @@ export function sculptBearAnatomy(root,kind){
    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i);
    deformBearPoint(x,y,z,fs,ws,kind,result);nextP.set(result,i*3);
    nextN.set(deformNormal(x,y,z,nx,ny,nz,fs,ws,kind,normalBuf),i*3);
+  }
+  // Wild bears have small, inset eyes. Scale each separate eyeball
+  // uniformly about its own center, keeping the original pupil/UV and
+  // lifting it a tiny amount forward so it never vanishes into the fur.
+  if(mesh.material?.name==='Eye_Dark'){
+   const sums=[[0,0,0,0],[0,0,0,0]],scale=kind==='panda'?.88:.84;
+   for(let i=0;i<nextP.length;i+=3){const q=sums[nextP[i]<0?0:1];q[0]+=nextP[i];q[1]+=nextP[i+1];q[2]+=nextP[i+2];q[3]++;}
+   for(const q of sums)if(q[3])for(let k=0;k<3;k++)q[k]/=q[3];
+   for(let i=0;i<nextP.length;i+=3){const q=sums[nextP[i]<0?0:1];for(let k=0;k<3;k++)nextP[i+k]=q[k]+(nextP[i+k]-q[k])*scale;nextP[i+2]+=.003;}
   }
   // Float attributes contain the same normalized local coordinate system
   // as the quantized originals; inverse binds and animation stay unchanged.

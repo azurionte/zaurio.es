@@ -5,6 +5,15 @@ const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)};
 const lerp=(a,b,t)=>a+(b-a)*t;
 const luma=(r,g,b)=>.2126*r+.7152*g+.0722*b;
 const hash=n=>{let x=Math.imul(n|0,0x45d9f3b);x=Math.imul(x^(x>>>16),0x45d9f3b);return ((x^(x>>>16))>>>0)/4294967296};
+const gauss=(x,c,w)=>Math.exp(-Math.pow((x-c)/w,2));
+// Seam-stable 3D groom noise avoids stripes caused by periodic UV sinusoids
+// or per-vertex random colour. Coincident vertices get the same variation.
+const noise3=(x,y,z,seed=0)=>{
+ const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z),fx=smooth(0,1,x-ix),fy=smooth(0,1,y-iy),fz=smooth(0,1,z-iz);
+ const h=(dx,dy,dz)=>hash(Math.imul(ix+dx,73856093)^Math.imul(iy+dy,19349663)^Math.imul(iz+dz,83492791)^seed);
+ return lerp(lerp(lerp(h(0,0,0),h(1,0,0),fx),lerp(h(0,1,0),h(1,1,0),fx),fy),lerp(lerp(h(0,0,1),h(1,0,1),fx),lerp(h(0,1,1),h(1,1,1),fx),fy),fz);
+};
+
 
 // Preserve the original artist's vertex colour pattern. Lift near-black fur
 // into a varied natural charcoal, soften the panda coat boundary across
@@ -19,29 +28,41 @@ export function refineCoatVertexColors(geometry,kind){
   const groups=new Map(),groupId=new Int32Array(count),totals=[],counts=[];
   for(let i=0;i<count;i++){const key=Math.round(pos.getX(i)*32000)+'|'+Math.round(pos.getY(i)*32000)+'|'+Math.round(pos.getZ(i)*32000);let id=groups.get(key);if(id===undefined){id=groups.size;groups.set(key,id);totals[id]=0;counts[id]=0;}groupId[i]=id;totals[id]+=mask[i];counts[id]++;}
   for(let i=0;i<count;i++)mask[i]=totals[groupId[i]]/counts[groupId[i]];
-  // Two conservative graph passes feather the line by a few fur-widths,
+  // Three conservative graph passes feather the line by a few fur-widths,
   // never blur the identifiable facial patches or change the colour topology.
   const sum=new Float32Array(count),degree=new Uint16Array(count);
-  for(let pass=0;pass<2;pass++){sum.fill(0);degree.fill(0);
+  for(let pass=0;pass<3;pass++){sum.fill(0);degree.fill(0);
    for(let j=0;j<index.count;j+=3){const a=index.getX(j),b=index.getX(j+1),c=index.getX(j+2);sum[a]+=mask[b]+mask[c];sum[b]+=mask[a]+mask[c];sum[c]+=mask[a]+mask[b];degree[a]+=2;degree[b]+=2;degree[c]+=2;}
-   for(let i=0;i<count;i++){if(degree[i])mask[i]=lerp(mask[i],sum[i]/degree[i],.22);}
+   for(let i=0;i<count;i++){if(degree[i])mask[i]=lerp(mask[i],sum[i]/degree[i],.25);}
    totals.fill(0);for(let i=0;i<count;i++)totals[groupId[i]]+=mask[i];for(let i=0;i<count;i++)mask[i]=totals[groupId[i]]/counts[groupId[i]];
   }
  }
  const colors=new Float32Array(count*3);
  for(let i=0;i<count;i++){
   const j=i*3,r=original[j],g=original[j+1],b=original[j+2],x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),lum=luma(r,g,b);
-  const macro=.94+.085*Math.sin(z*12+x*7+y*9)+.052*Math.sin(z*27-x*13+y*18);
-  const salt=.91+.18*hash(i*79+951);
+  const coarse=noise3(x*7.8,y*8.6,z*7.4,113),fine=noise3(x*23,y*29,z*25,721),salt=.965+.070*noise3(x*92,y*97,z*89,141);
+  const macro=.88+.20*coarse+.10*fine,shoulder=gauss(z,.17,.42)*smooth(.09,.43,y);
+  const dorsal=smooth(.04,.40,y),under=1-dorsal;
   if(kind==='panda'){
-   const t=mask[i],darkMix=.86+.25*macro,dr=.026*darkMix,dg=.023*darkMix,db=.0205*darkMix,wr=lum>.26?lerp(r,.71,.18):.73,wg=lum>.26?lerp(g,.69,.18):.70,wb=lum>.26?lerp(b,.62,.18):.64;
+   const t=mask[i],darkMix=.86+.27*coarse+.12*fine,
+    dr=.031*darkMix,dg=.0268*darkMix,db=.0235*darkMix,
+    wr=lum>.26?lerp(r,.69,.22):.71,wg=lum>.26?lerp(g,.675,.22):.685,wb=lum>.26?lerp(b,.62,.22):.63;
    colors[j]=lerp(dr,wr,t)*macro*salt;colors[j+1]=lerp(dg,wg,t)*macro*salt;colors[j+2]=lerp(db,wb,t)*macro*salt;
   }else if(kind==='polar'){
-   const dark=1-smooth(.01,.12,lum),neutral=smooth(.3,.72,lum)*.24;
-   colors[j]=(lerp(r,.71,neutral)+dark*.019)*macro*salt;colors[j+1]=(lerp(g,.71,neutral)+dark*.017)*macro*salt;colors[j+2]=(lerp(b,.68,neutral)+dark*.014)*macro*salt;
+   const dark=1-smooth(.01,.12,lum),neutral=smooth(.3,.72,lum)*.30;
+   // White guard hair has natural cream tips, a slightly darker underside,
+   // and soft gray undercoat, rather than a flat blue-white plastic shell.
+   colors[j]=(lerp(r,.735,neutral)+dark*.019+.018*shoulder)*macro*salt;
+   colors[j+1]=(lerp(g,.716,neutral)+dark*.017+.011*shoulder)*macro*salt;
+   colors[j+2]=(lerp(b,.666,neutral)+dark*.014-.013*under*(1-dark))*macro*salt;
   }else{
-   const dark=1-smooth(.018,.19,lum),guard=.035*Math.max(0,Math.sin(z*6+x*9+y*14))*(1-smooth(.18,.42,lum));
-   colors[j]=(r*.97+dark*.025+guard)*macro*salt;colors[j+1]=(g*.98+dark*.012+guard*.48)*macro*salt;colors[j+2]=(b*.98+dark*.006+guard*.19)*macro*salt;
+   const dark=1-smooth(.018,.19,lum),guard=.035*Math.max(0,(fine-.43)*1.75)*(1-smooth(.18,.42,lum)),ruff=.025*shoulder*(.5+.5*coarse);
+   // The grizzly's original light saddle was bleaching to khaki in
+   // daylight. Preserve chestnut warmth and regional shading, not black.
+   const backTone=(1-smooth(-.15,.42,z))*smooth(-.02,.37,y);
+   colors[j]=(r*.85+dark*.022+guard*.83+ruff)*macro*salt*(1+.12*backTone);
+   colors[j+1]=(g*.73+dark*.010+guard*.38+ruff*.47)*macro*salt*(1-.12*backTone);
+   colors[j+2]=(b*.59+dark*.005+guard*.13+ruff*.16)*macro*salt*(1-.05*backTone);
   }
   for(let k=0;k<3;k++)colors[j+k]=clamp(colors[j+k],.007,.95);
  }
@@ -110,7 +131,7 @@ float bearCoatNoise(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mi
 export function installCoatShader(m,kind,detailMap,guard=false){
  if(!m.map)return;
  m.roughness=guard?.92:.89;m.metalness=0;m.envMapIntensity=guard?.66:.77;
- if(m.normalMap)m.normalScale.multiplyScalar(1.13);
+ if(m.normalMap)m.normalScale.multiplyScalar(kind==='brown'?.76:.91);
  m.onBeforeCompile=shader=>{
   shader.uniforms.bearFurDetail={value:detailMap};
   shader.vertexShader='varying vec3 vBearCoatRest;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBearCoatRest=position;');
@@ -119,9 +140,11 @@ export function installCoatShader(m,kind,detailMap,guard=false){
     vec2 fiberUv=vMapUv*vec2(4.7,3.8);
     float curl=(bearCoatNoise(vBearCoatRest.xz*43.+vBearCoatRest.y*12.)-.5)*.023;
     vec3 bearHair=texture2D(bearFurDetail,fiberUv+vec2(curl,0.)).rgb;
-    float undercoat=bearCoatNoise(vBearCoatRest.xz*31.+vec2(vBearCoatRest.y*17.,4.7));
-    float clump=bearCoatNoise(vBearCoatRest.xy*13.+vBearCoatRest.z*8.);
-    diffuseColor.rgb*=mix(.68,1.33,bearHair.r)*mix(.83,1.15,undercoat)*mix(.92,1.08,clump);
+    float undercoat=.52*bearCoatNoise(vBearCoatRest.xz*38.+vec2(vBearCoatRest.y*17.,4.7))+.48*bearCoatNoise(vBearCoatRest.yz*27.+vBearCoatRest.x*14.);
+    float clump=.58*bearCoatNoise(vBearCoatRest.xy*17.+vBearCoatRest.z*8.)+.42*bearCoatNoise(vBearCoatRest.xz*11.+vBearCoatRest.y*6.);
+    float brokenFiber=texture2D(bearFurDetail,vBearCoatRest.xz*vec2(13.7,17.1)+vBearCoatRest.y*3.8).r;
+    float fiberShade=mix(bearHair.r,brokenFiber,.30);
+    diffuseColor.rgb*=mix(.72,1.29,fiberShade)*mix(.83,1.14,undercoat)*mix(.93,1.07,clump);
    `)
    .replace('#include <normal_fragment_begin>',guard?`#include <normal_fragment_begin>
     #ifdef DOUBLE_SIDED
@@ -129,8 +152,13 @@ export function installCoatShader(m,kind,detailMap,guard=false){
     #endif`:'#include <normal_fragment_begin>')
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     #ifdef USE_NORMALMAP_TANGENTSPACE
-     vec2 hairSlope=(bearHair.gb-.5)*.79;
+     vec2 hairSlope=(bearHair.gb-.5)*.53;
      normal=normalize(normal+tbn[0]*hairSlope.x+tbn[1]*hairSlope.y);
+     // The original UV wraps the croup in a radial whorl. Retain the
+     // fine albedo groom, but soften that circular normal ridge so it
+     // reads as an organic continuous fur surface instead of molded lobes.
+     float rearGroom=1.-smoothstep(-.86,-.38,vBearCoatRest.z);
+     normal=normalize(mix(normal,nonPerturbedNormal,rearGroom*.43));
     #endif
    `)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -153,7 +181,7 @@ export function installCoatShader(m,kind,detailMap,guard=false){
     #include <opaque_fragment>
    `);
  };
- m.customProgramCacheKey=()=> 'bear-coat-fibers-v6-'+kind+'-'+Number(guard);m.needsUpdate=true;
+ m.customProgramCacheKey=()=> 'bear-coat-fibers-v9-'+kind+'-'+Number(guard);m.needsUpdate=true;
 }
 
 export function createFeltHatGeometries(){
