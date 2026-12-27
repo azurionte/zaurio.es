@@ -1,10 +1,18 @@
-// Original, procedural Bear With Me soundscape. No audio downloads or service requests.
+// Bear With Me: user-supplied lobby recording plus original procedural ambience/effects.
+// Music assets are local, same-origin and streamed; no external music service.
 // One lazy Web Audio graph, shared by menu, solo and multiplayer; audio does not affect race rules.
 const PREF='bear-with-me.sound-muted';
 const HZ=n=>440*Math.pow(2,(n-69)/12);
 const pick=(a,b)=>a+Math.random()*(b-a);
 const lobbyBeat=60/88;
 const raceBeat=60/116;
+// Preserve the supplied recording; its gain matches the existing game mix.
+const recordedMusic={
+ lobby:{src:'/bear/music/lobby.mp3',gain:.52},
+ forest:{src:'/bear/music/forest.mp3',gain:.52},
+ river:{src:'/bear/music/river.mp3',gain:.57},
+ snow:{src:'/bear/music/snow.mp3',gain:.57},
+};
 // Original 16-bar woodland theme: finger-plucked strings, mellow pads and a sparse celesta melody.
 // Chords and melody are deliberately unhurried; no recognizable borrowed musical material.
 const lobbyTheme=[
@@ -53,10 +61,12 @@ function ease(param,value,at,seconds=.14){
 export function createAudio(toggle){
  let ctx=null, master=null, ambience=null, music=null, effects=null, windGain=null, riverGain=null, windLow=null, windHigh=null, noise=null;
  let musicChannel=null,musicMode='lobby',cinematicIntro=false;
- let muted=readPref(), unavailable=false, disconnected=false, scene='menu', biome='forest', ticker=null,suspendTimer=null,
+ const recordings=new Map();
+ let muted=readPref(), unavailable=false, disconnected=false, scene='menu', biome='forest', nextMapBiome=null, ticker=null,suspendTimer=null,
      nextMusic=0,musicBar=0,nextBird=0,previous=null,footDistance=0,lastFoot=0,lastCue={};
  let unlockPromise=null,sessionTypeBefore=null;
  const hidden=()=>document.hidden;
+ const musicKey=()=>musicMode==='lobby'?'lobby':biome;
  const running=()=>!!ctx&&ctx.state==='running'&&!muted&&!hidden()&&!unavailable;
  const makeGain=(volume=1)=>{const g=ctx.createGain();g.gain.value=volume;return g;};
  const refreshToggle=()=>{
@@ -112,8 +122,91 @@ export function createAudio(toggle){
    mix();return true;
   }catch{try{ctx?.close()?.catch(()=>{});}catch{}ctx=null;unavailable=true;refreshToggle();return false;}
  }
+ // Keep each compressed track streaming through the same music/master graph.
+ // Avoid decoding minutes of stereo PCM into memory on a mobile WebGL game.
+ function getRecording(mode){
+  const config=recordedMusic[mode];if(!config||!ctx)return null;
+  if(recordings.has(mode))return recordings.get(mode);
+  const track={mode,config,element:null,gain:null,failed:false,blocked:false,authorized:false,pending:false,epoch:0,pauseTimer:null,pendingTimer:null};
+  recordings.set(mode,track);
+  try{
+   if(typeof window.Audio!=='function'||typeof ctx.createMediaElementSource!=='function')throw Error('Media audio unavailable');
+   const element=track.element=new window.Audio();
+   element.preload='auto';element.loop=true;
+   const source=ctx.createMediaElementSource(element);track.gain=makeGain(0);source.connect(track.gain).connect(music);
+   element.addEventListener('error',()=>recordingFailed(track));
+   element.src=config.src;
+  }catch{track.failed=true;}
+  return track;
+ }
+ function recordingFailed(track){
+  if(track.failed)return;track.failed=true;track.pending=false;track.epoch++;
+  clearTimeout(track.pauseTimer);track.pauseTimer=null;clearTimeout(track.pendingTimer);track.pendingTimer=null;
+  try{track.element?.pause();}catch{}
+  if(track.gain)ease(track.gain.gain,0,ctx.currentTime,.12);
+  // A genuinely missing/unplayable asset retains the original offline theme.
+  if(track.mode===musicKey()&&running()){nextMusic=ctx.currentTime+.08;schedule();}
+ }
+ function pauseRecording(track,immediate=false){
+  if(!track?.element)return;
+  track.epoch++;track.pending=false;clearTimeout(track.pauseTimer);track.pauseTimer=null;clearTimeout(track.pendingTimer);track.pendingTimer=null;
+  if(track.gain)ease(track.gain.gain,0,ctx.currentTime,.13);
+  const pause=()=>{try{track.element.pause();}catch{}};
+  if(immediate)pause();
+  else{const epoch=track.epoch;track.pauseTimer=setTimeout(()=>{if(track.epoch===epoch)pause();},200);}
+ }
+ function playRecording(track,fromGesture=false,priming=false){
+  if(!track||track.failed||!track.element||muted||hidden()||unavailable)return;
+  clearTimeout(track.pauseTimer);track.pauseTimer=null;
+  if(!track.element.paused&&!track.pending){
+   if(track.mode===musicKey()){if(track.blocked){track.blocked=false;replaceMusicChannel(ctx.currentTime);}ease(track.gain.gain,track.config.gain,ctx.currentTime,.20);}
+   return;
+  }
+  if(track.pending&&!fromGesture)return;
+  const epoch=++track.epoch;track.pending=true;clearTimeout(track.pendingTimer);
+  // Safari can leave play() pending while the network or permission prompt
+  // is unresolved. A bounded fallback keeps the race from going silent;
+  // if the requested file then starts, its gain crossfades the fallback out.
+  track.pendingTimer=setTimeout(()=>{
+   if(track.epoch!==epoch||!track.pending||track.failed)return;
+   track.blocked=true;
+   if(track.mode===musicKey()&&running()){nextMusic=ctx.currentTime+.08;schedule();}
+  },1500);
+  const onPlaying=()=>{
+   if(track.epoch!==epoch)return;
+   track.pending=false;track.authorized=true;clearTimeout(track.pendingTimer);track.pendingTimer=null;
+   if(muted||hidden()||musicKey()!==track.mode){pauseRecording(track,true);return;}
+   if(track.blocked){track.blocked=false;replaceMusicChannel(ctx.currentTime);}
+   ease(track.gain.gain,track.config.gain,ctx.currentTime,.20);
+  };
+  const failed=error=>{
+   if(track.epoch!==epoch)return;track.pending=false;clearTimeout(track.pendingTimer);track.pendingTimer=null;
+   // An early iOS activation may be denied. Keep a gentle procedural theme
+   // while this recording is blocked, then crossfade it out on the next tap.
+   if(['NotAllowedError','AbortError'].includes(error?.name)){
+    track.blocked=true;
+    if(track.mode===musicKey()&&running()){nextMusic=ctx.currentTime+.08;schedule();}
+   }else recordingFailed(track);
+  };
+  // Prime inactive tracks at zero gain on an actual start/join gesture.
+  // If a server state starts that map while play is pending, the same element
+  // is already authorized and onPlaying raises its gain exactly once.
+  if(priming&&track.mode!==musicKey())ease(track.gain.gain,0,ctx.currentTime,.05);
+  try{Promise.resolve(track.element.play()).then(onPlaying,failed);}catch(error){failed(error);}
+ }
+ function startRecording(fromGesture=false){playRecording(getRecording(musicKey()),fromGesture);}
+ function primeRecordings(upcoming){
+  if(!upcoming||musicMode!=='lobby')return;
+  // Do not download all four levels to a phone on join. The selected
+  // level is known for solo/create; a joined lobby updates biome from the
+  // host and its next trusted interaction primes that real level instead.
+  const key=upcoming==='next'?(nextMapBiome||biome):biome;
+  const track=getRecording(key);
+  if(track&&!track.failed&&!track.authorized)playRecording(track,true,true);
+ }
  function startTicker(){
   if(!running()||ticker!==null)return;
+  startRecording();
   if(!nextMusic||nextMusic<ctx.currentTime-.3)nextMusic=ctx.currentTime+.12;
   if(!nextBird||nextBird<ctx.currentTime-.5)nextBird=ctx.currentTime+(biome==='desert'?pick(10,18):pick(2,5));
   ticker=setInterval(schedule,120);schedule();
@@ -127,11 +220,14 @@ export function createAudio(toggle){
  function releaseMediaPlayback(){
   try{const session=navigator.audioSession;if(session&&sessionTypeBefore!==null&&session.type==='playback')session.type=sessionTypeBefore;}catch{}sessionTypeBefore=null;
  }
- async function unlock(fromGesture=false){
+ async function unlock(fromGesture=false,upcoming=null){
   if(muted||hidden()||unavailable)return false;
   clearTimeout(suspendTimer);suspendTimer=null;
   if(fromGesture)mediaPlayback();
   if(!ctx&&!init())return false;
+  // Play within the actual gesture before awaiting AudioContext.resume on iOS.
+  startRecording(fromGesture);
+  if(fromGesture)primeRecordings(upcoming||(scene==='lobby'?'selected':null));
   if(ctx.state==='running'){mix();startTicker();refreshToggle();return true;}
   // An early touch pointerdown, or a background resume, can hang forever in Safari.
   // Never let that promise prevent a later trusted touchend/pointerup/click from
@@ -146,6 +242,7 @@ export function createAudio(toggle){
  }
  function quiet(suspend=true){
   if(!ctx)return;stopTicker();ease(master.gain,0,ctx.currentTime,.11);clearTimeout(suspendTimer);
+  for(const track of recordings.values())pauseRecording(track,!suspend);
   if(suspend)suspendTimer=setTimeout(()=>{if(ctx&&(muted||hidden())){if(ctx.state==='running')ctx.suspend().catch(()=>{});releaseMediaPlayback();refreshToggle();}},180);
  }
  function mute(value){
@@ -155,28 +252,35 @@ export function createAudio(toggle){
  function newMusicChannel(volume=0){
   const gain=makeGain(volume);gain.connect(music);return {gain,voices:new Set()};
  }
- function switchTheme(mode){
-  if(mode===musicMode)return;musicMode=mode;musicBar=0;
-  if(!ctx||!music)return;
-  // Each transition has its own fading channel. Previously scheduled notes cannot reappear
-  // if the player changes screens again while the old arrangement is fading out.
-  const at=ctx.currentTime,old=musicChannel;
+ function replaceMusicChannel(at){
+  const old=musicChannel;
   if(old){ease(old.gain.gain,0,at,.13);for(const voice of old.voices){try{voice.stop(at+.29);}catch{}}
    setTimeout(()=>{try{old.gain.disconnect();}catch{}},420);
   }
   musicChannel=newMusicChannel(0);ease(musicChannel.gain.gain,1,at,.20);
-  nextMusic=at+.08;if(running())schedule();
+ }
+ function changeMusicKey(previousKey){
+  if(previousKey===musicKey())return;
+  musicBar=0;
+  if(!ctx||!music)return;
+  const at=ctx.currentTime;pauseRecording(recordings.get(previousKey));
+  replaceMusicChannel(at);
+  nextMusic=at+.08;if(running()){startRecording();schedule();}
+ }
+ function switchTheme(mode){
+  if(mode===musicMode)return;
+  const previousKey=musicKey();musicMode=mode;changeMusicKey(previousKey);
  }
  function setScene(value){if(value===scene)return;scene=value;switchTheme(value==='hud'?'race':'lobby');mix();}
  function setBiome(value){
   if(!['forest','river','snow','desert'].includes(value)||value===biome)return;
-  const wasDesert=biome==='desert';biome=value;
+  const previousKey=musicKey(),wasDesert=biome==='desert';biome=value;
   // Do not carry a dense woodland bird schedule across a desert boundary.
   if(ctx&&(wasDesert||biome==='desert'))nextBird=ctx.currentTime+(biome==='desert'?pick(10,18):pick(2,5));
-  mix();
+  changeMusicKey(previousKey);mix();
  }
  function setDisconnected(value){value=!!value;if(disconnected===value)return;disconnected=value;previous=null;footDistance=0;mix();}
- function resetState(){previous=null;footDistance=0;lastCue={};lastFoot=0;cinematicIntro=false;setDisconnected(false);mix();}
+ function resetState(){previous=null;footDistance=0;lastCue={};lastFoot=0;cinematicIntro=false;nextMapBiome=null;setDisconnected(false);mix();}
  function pan(destination,value=0){
   if(typeof ctx.createStereoPanner!=='function')return destination;
   const p=ctx.createStereoPanner();p.pan.value=value;p.connect(destination);return p;
@@ -242,7 +346,8 @@ export function createAudio(toggle){
   const t=ctx.currentTime;
   // Schedule only a modest lookahead and skip stale slots after foregrounding.
   if(nextMusic<t-.3)nextMusic=t+.10;
-  if(nextMusic<t+.25&&musicChannel){const isRace=musicMode==='race';(isRace?scheduleRace:scheduleLobby)(musicChannel.gain,nextMusic,musicBar++);nextMusic+=4*(isRace?raceBeat:lobbyBeat);}
+  const track=getRecording(musicKey());
+  if((!track||track.failed||track.blocked)&&nextMusic<t+.25&&musicChannel){const isRace=musicMode==='race';(isRace?scheduleRace:scheduleLobby)(musicChannel.gain,nextMusic,musicBar++);nextMusic+=4*(isRace?raceBeat:lobbyBeat);}
   if(nextBird<t-.5)nextBird=t+(biome==='desert'?pick(10,18):.8);
   if(nextBird<t+.22){bird(nextBird);nextBird+=biome==='desert'?pick(14,24):pick(biome==='snow'?8:4.7,biome==='river'?12:10.5);}
  }
@@ -282,7 +387,7 @@ export function createAudio(toggle){
   }
  }
  function sync(state,me){
-  if(!state||!me)return;setBiome(state.biome);
+  if(!state||!me)return;nextMapBiome=state.nextBiome||null;setBiome(state.biome);
   const current={id:me.id,mapNumber:state.mapNumber??1,phase:state.phase,elapsed:state.elapsed||0,countdown:Math.ceil(state.countdown||0),lane:me.lane||0,y:me.y||0,dist:me.distance||0,score:me.score||0,inv:me.inventory||0,status:me.status};
   const old=previous;previous=current;
   // The camera introduction occupies the first three of the six countdown seconds.
@@ -317,12 +422,18 @@ export function createAudio(toggle){
    if(footDistance>4.1&&now-lastFoot>.27){footDistance%=4.1;lastFoot=now;cue('foot',current.lane*.22);}
   }else footDistance=0;
  }
+ function upcomingMode(e){
+  const target=e.target;
+  if(target?.closest?.('#again'))return 'next';
+  if(target?.closest?.('#solo,#create,#join,#start')||(e.type==='keydown'&&e.key==='Enter'&&target?.id==='code'))return 'selected';
+  return null;
+ }
  function gesture(e){
   if(!e.isTrusted||e.target?.closest?.('#soundToggle')||e.repeat)return;
   if(e.type==='keydown'&&['Shift','Control','Meta','Alt','Escape'].includes(e.key))return;
   if(e.type==='pointerdown'&&e.pointerType!=='mouse')return;
   if(e.type==='pointerup'&&e.pointerType==='mouse')return;
-  unlock(true);
+  unlock(true,upcomingMode(e));
  }
  document.addEventListener('pointerdown',gesture,{capture:true,passive:true});
  document.addEventListener('pointerup',gesture,{capture:true,passive:true});
@@ -331,8 +442,8 @@ export function createAudio(toggle){
  document.addEventListener('click',e=>{
   if(!e.isTrusted||e.target?.closest?.('#soundToggle'))return;
   const b=e.target?.closest?.('button,a');
-  if(b?.disabled||!b||b.closest('#hud')){unlock(true);return;}
-  unlock(true).then(ok=>{if(ok)cue('menu');});
+  if(b?.disabled||!b||b.closest('#hud')){unlock(true,upcomingMode(e));return;}
+  unlock(true,upcomingMode(e)).then(ok=>{if(ok)cue('menu');});
  },true);
  document.addEventListener('change',e=>{if(e.isTrusted&&e.target?.matches?.('#menu select,#menu input[type=color]'))unlock(true).then(ok=>{if(ok)cue('menu');});});
  document.addEventListener('visibilitychange',()=>{
