@@ -125,3 +125,109 @@ body.race-intro .quit-practice{bottom:max(15px,env(safe-area-inset-bottom))}
 .results #nextHint{font-size:12px;margin:9px 0 0;line-height:1.35;color:#ddd9c9}
 @media(max-width:600px){#biome{font-size:11px}#roundLabel{font-size:8px}#roundScore,#raceStatus{font-size:9px}.results{padding:15px}.results h2{font-size:28px}.result-score-grid>div{padding:8px 9px}.next-map-preview{padding:8px}.race-intro-card{bottom:clamp(88px,19vh,158px)}}
 @media(max-width:350px){.score-card strong{font-size:21px}#roundScore{font-size:8px}.race-intro-card h2{font-size:34px}}
+
+/* Racing HUD: perimeter controls, the central trail stays unobstructed. */
+.topbar .quit-practice{position:static;min-height:44px;padding:8px 13px;border-radius:22px;background:#102719d8;font-size:12px;letter-spacing:0;color:#faf8ea;flex:none}
+body.playing.solo-mode .topbar #connection{display:none}
+.hud-value{min-width:0}
+.rank-detail{display:flex;flex-direction:column;gap:2px}
+.progress-label,.progress-detail{min-width:0}
+.skill-badge{display:none}
+.mobile-controls{pointer-events:none}
+.direction-pad,.action-pad{pointer-events:auto}
+.direction-pad button svg{width:26px;height:26px;pointer-events:none}
+@media(pointer:coarse){
+ body.playing .topbar{inset:max(5px,calc(env(safe-area-inset-top) + 3px)) max(8px,calc(env(safe-area-inset-right) + 5px)) auto max(8px,calc(env(safe-area-inset-left) + 5px));gap:7px;pointer-events:none}
+ body.playing .topbar .home,body.playing .topbar button{pointer-events:auto}
+ body.playing .topbar .home{font-size:10px;white-space:nowrap}
+ body.playing .topbar-status{gap:6px;max-width:100%}
+ body.playing .topbar-status .pill{font-size:10px;padding:7px 9px}
+ body.playing .topbar .quit-practice{min-width:48px;min-height:44px;padding:7px 10px;font-size:11px}
+ body.playing .topbar .sound-toggle{width:44px;height:44px}
+ #hud{inset:max(54px,calc(env(safe-area-inset-top) + 51px)) max(8px,calc(env(safe-area-inset-right) + 5px)) max(9px,calc(env(safe-area-inset-bottom) + 6px)) max(8px,calc(env(safe-area-inset-left) + 5px));}
+ .hud-grid{grid-template-columns:minmax(86px,auto) minmax(0,1fr) minmax(83px,auto);gap:5px;align-items:stretch}
+ .score-card,.rank-card,.race-progress{min-width:0;border-radius:11px;padding:6px 8px;background:#0b2117cc;box-shadow:0 4px 14px #0003;backdrop-filter:blur(8px);border-color:#e4eed03b;display:flex;flex-direction:column;justify-content:center;gap:5px}
+ .hud-value{display:flex;align-items:baseline;gap:5px;justify-content:space-between}
+ .score-card .hud-value>span,.rank-card .hud-value>span{font-size:8px;line-height:1.08;letter-spacing:.035em;color:#e3e7d9}
+ .score-card strong,.rank-card strong{font-size:clamp(17px,4.6vw,23px);line-height:1;white-space:nowrap}
+ .score-card #roundScore{line-height:1.15;font-size:9px;white-space:nowrap;letter-spacing:0}
+ .rank-detail{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:5px}
+ .rank-card #timer,.rank-card #raceStatus{font-size:9px;line-height:1.15;white-space:nowrap;letter-spacing:0}
+ .rank-card #raceStatus{color:#d8e6d5}
+ .race-progress{gap:5px}
+ .progress-label,.progress-detail{display:flex;align-items:center;justify-content:space-between;gap:5px}
+ .race-progress #roundLabel{margin:0;font-size:8px;line-height:1.15;letter-spacing:.03em;white-space:nowrap}
+ .race-progress #biome{margin:0;font-size:10px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+ .race-progress #distance{font-size:9px;line-height:1;white-space:nowrap;letter-spacing:0}
+ .race-progress .track{height:4px;flex:1;min-width:24px;margin:0;background:#ffffff30}
+ .standings{width:min(136px,37vw);margin:7px 0 0 auto;gap:2px}
+ .standings li{padding:3px 6px;font-size:10px;border-radius:6px;line-height:1.25}
+ .mobile-controls{bottom:0;left:0;right:0;gap:10px;align-items:flex-end}
+ .mobile-controls .direction-pad{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:0;align-items:stretch;min-height:56px;padding:3px;border:1px solid #e4eed05c;background:#0b2218df;border-radius:999px;box-shadow:0 6px 20px #0004,inset 0 1px #ffffff17;backdrop-filter:blur(8px);overflow:visible}
+ .mobile-controls .direction-pad:after{content:'';position:absolute;left:50%;top:17%;height:66%;width:1px;background:#dce7d33c;pointer-events:none}
+ .mobile-controls .direction-pad button{display:grid;place-items:center;width:clamp(54px,14vw,76px);height:clamp(50px,12vw,60px);min-height:44px;padding:0;border:0;border-radius:999px;color:#faf8ea;background:transparent;backdrop-filter:none;font-size:0;touch-action:manipulation}
+ .mobile-controls .direction-pad button:hover:not(:disabled){background:transparent}
+ .mobile-controls .direction-pad button:active:not(:disabled){background:#ffda8b2c;color:#ffda8b}
+ .mobile-controls .direction-pad button:focus-visible{outline-offset:0}
+ .mobile-controls .direction-pad button svg{width:26px;height:26px;filter:drop-shadow(0 1px 3px #0003)}
+ .mobile-controls .action-pad{gap:9px}
+ .mobile-controls .action-pad #skill{position:relative;min-width:52px;min-height:52px;width:clamp(52px,14vw,61px);height:clamp(52px,14vw,61px);font-size:22px}
+ .mobile-controls .action-pad #skill:disabled{opacity:.82;background:#0b2218c9;color:#b9c9b8}
+ .mobile-controls .action-pad #jump{width:clamp(62px,17vw,74px);height:clamp(62px,17vw,74px);font-size:26px;box-shadow:0 4px 16px #0004}
+ .skill-badge{position:absolute;top:-5px;right:-3px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 4px;border:1px solid #dfe7d2a0;border-radius:50%;background:#10241b;color:#f8f3e5;font-size:12px;font-weight:850;font-variant-numeric:tabular-nums;line-height:1;pointer-events:none}
+ .mobile-controls #skill:not(:disabled) .skill-badge{background:#ffda8b;color:#31220d;border-color:#ffe8b1}
+ /* The existing live inventory announcement stays accessible but no longer
+    physically overlaps the bear. Its visual count accompanies the action. */
+ .skill-indicator{position:absolute;left:0;bottom:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;transform:none;padding:0;border:0;opacity:1}
+}
+@media(pointer:coarse) and (max-width:365px){
+ .hud-grid{grid-template-columns:minmax(80px,auto) minmax(0,1fr) minmax(80px,auto);gap:4px}
+ .score-card,.rank-card,.race-progress{padding:5px 6px}
+ .score-card .hud-value>span,.rank-card .hud-value>span{font-size:7.5px;letter-spacing:0}
+ .score-card strong,.rank-card strong{font-size:18px}
+ .rank-card #timer,.rank-card #raceStatus,.score-card #roundScore{font-size:8.5px}
+ .race-progress #roundLabel{font-size:7.5px}
+ .race-progress #biome{font-size:9.5px}
+ .race-progress #distance{font-size:8px}
+ .direction-pad,.action-pad{gap:5px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:600px){
+ body.playing .topbar{left:auto;justify-content:flex-end;align-items:center}
+ body.playing .topbar .home span{display:none}
+ body.playing.solo-mode .topbar .home{display:none}
+ #hud{top:max(5px,calc(env(safe-area-inset-top) + 3px))}
+ .hud-grid{margin-right:225px;grid-template-columns:minmax(106px,auto) minmax(100px,1fr) minmax(101px,auto);gap:8px;max-width:none}
+ body.solo-mode .hud-grid{margin-right:108px}
+ .score-card,.rank-card,.race-progress{min-height:44px;padding:6px 9px}
+ .score-card .hud-value>span,.rank-card .hud-value>span{font-size:9px}
+ .score-card strong,.rank-card strong{font-size:20px}
+ .score-card #roundScore,.rank-card #timer,.rank-card #raceStatus{font-size:10px}
+ .race-progress #roundLabel{font-size:9px}
+ .race-progress #biome{font-size:11px}
+ .race-progress #distance{font-size:10px}
+ .race-progress .track{height:4px}
+ .standings{width:min(142px,25vw);margin-top:7px}
+ .race-intro-card{bottom:clamp(72px,18dvh,130px)}
+ .mobile-controls .direction-pad button{width:64px;height:53px}
+ .mobile-controls .action-pad #skill{width:54px;height:54px}
+ .mobile-controls .action-pad #jump{width:64px;height:64px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:600px){
+ .hud-grid{grid-template-columns:minmax(106px,auto) minmax(100px,320px) minmax(101px,auto)}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:480px) and (max-width:599px){
+ /* A landscape phone can have a very short visual viewport with browser bars.
+    Solo play fits the utilities beside the HUD rather than wasting a row. */
+ body.playing.solo-mode .topbar{left:auto;justify-content:flex-end}
+ body.playing.solo-mode .topbar .home{display:none}
+ body.solo-mode #hud{top:max(5px,calc(env(safe-area-inset-top) + 3px))}
+ body.solo-mode .hud-grid{margin-right:108px;grid-template-columns:minmax(86px,auto) minmax(0,1fr) minmax(83px,auto);gap:5px}
+ .mobile-controls .direction-pad button{width:58px;height:50px}
+ .mobile-controls .action-pad #skill{width:52px;height:52px}
+ .mobile-controls .action-pad #jump{width:62px;height:62px}
+ .race-intro-card{bottom:clamp(72px,18dvh,110px)}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:600px) and (max-width:699px){
+ body:not(.solo-mode) .score-card strong{font-size:19px}
+ body:not(.solo-mode) .score-card #roundScore{font-size:9px}
+}
