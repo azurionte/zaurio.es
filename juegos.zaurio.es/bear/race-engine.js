@@ -1,5 +1,5 @@
 // Shared deterministic race rules. Client practice is offline; multiplayer remains authoritative in the Worker.
-const BIOMES=['forest','river','snow'];
+const BIOMES=['forest','river','snow','desert'];
 export const RACE_LENGTH=900;
 export const COUNTDOWN_MS=6000;
 export const SPEED=12;
@@ -30,9 +30,9 @@ export function buildCourse(seed,biome,length=RACE_LENGTH){
   if(i%5===1)add('squirrel',Math.floor(powerRng()*3)-1,z+6);
   const hazardZ=z+10;
   const hLane=Math.floor(r()*3)-1;
-  const type=biome==='river'?(i%2===0?'gap':'rock'):biome==='snow'?(i%3===0?'gap':'rock'):(i%4===0?'gap':'log');
+  const type=biome==='river'?(i%2===0?'gap':'rock'):biome==='snow'?(i%3===0?'gap':'rock'):biome==='desert'?(i%4===0?'gap':'cactus'):(i%4===0?'gap':'log');
   add(type,hLane,hazardZ);
-  if(hard?i%4!==1:i>1&&i%4===0){const other=[-1,0,1].filter(x=>x!==hLane)[Math.floor(r()*2)];add('rock',other,hazardZ)}
+  if(hard?i%4!==1:i>1&&i%4===0){const other=[-1,0,1].filter(x=>x!==hLane)[Math.floor(r()*2)];add(biome==='desert'?'cactus':'rock',other,hazardZ)}
  }
  return objects.sort((a,b)=>a.z-b.z);
 }
@@ -153,7 +153,7 @@ export function step(room,now=Date.now()){
    const oldZ=s.z;s.z=Math.min(s.originZ+42,length,s.z+30*dt);
    if(room.solo){
     owner.clearedObstacles??=[];
-    const obstacle=room.objects.find(o=>(o.type==='log'||o.type==='rock')&&o.lane===s.lane&&o.z>oldZ&&o.z<=s.z&&!owner.clearedObstacles.includes(o.id));
+    const obstacle=room.objects.find(o=>(o.type==='log'||o.type==='rock'||o.type==='cactus')&&o.lane===s.lane&&o.z>oldZ&&o.z<=s.z&&!owner.clearedObstacles.includes(o.id));
     if(obstacle){owner.clearedObstacles.push(obstacle.id);continue}
    }else{
     const rival=room.players.filter(p=>p.id!==s.ownerId&&p.status==='racing'&&p.lane===s.lane&&p.distance>=owner.distance&&p.distance>=oldZ-.5&&p.distance<=s.z+.5).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id))[0];

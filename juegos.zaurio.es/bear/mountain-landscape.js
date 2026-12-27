@@ -39,7 +39,7 @@ function massif(theta,peaks){
  }
  return h+.20*secondary;
 }
-function ridgeGeometry(seed,layer,mobile){
+function ridgeGeometry(seed,layer,mobile,desert=false){
  const sides=mobile?280:400,rows=mobile?13:17,count=(sides+1)*(rows+1);
  const pos=new Float32Array(count*3),indices=[];
  const peaks=peaksFor(seed,layer.peaks,layer.width);
@@ -48,19 +48,22 @@ function ridgeGeometry(seed,layer,mobile){
   const broad=massif(theta,peaks);
   const serrations=1-Math.abs(2*noise(theta,39,seed^931)-1);
   const relief=.15+.75*broad+.23*(noise(theta,27,seed^123)-.5)+.19*(serrations-.5)+.19*(noise(theta,64,seed^971)-.5)+.072*(noise(theta,103,seed^721)-.5);
-  const summit=layer.base+layer.height*clamp(relief,0.08,1.08);
+  // Sedimentary desert mesas form wider, flatter crowns and shoulders;
+  // the existing other-biome ridge profile remains untouched.
+  const desertTop=smooth(clamp((broad-.25)*2.65,0,1));
+  const summit=desert?layer.base*.64+layer.height*(.12+.48*desertTop+.09*noise(theta,35,seed^423)+.035*serrations):layer.base+layer.height*clamp(relief,0.08,1.08);
   const crest=.54+.23*(noise(theta,8,seed^831)-.5)+.15*(noise(theta,21,seed^29)-.5)+.08*(noise(theta,45,seed^49)-.5);
   for(let i=0;i<=rows;i++){
    const u=i/rows,r=lerp(layer.inner,layer.outer,u);
    const v=u<=crest?u/crest:(1-u)/(1-crest);
    // Smooth, uneven shoulders and sharper ridge crests. Gullies curve along
    // the slope rather than independent vertex jitter or triangular spikes.
-   const profile=Math.pow(Math.sin(clamp(v,0,1)*Math.PI/2),1.25);
+   const profile=desert?(layer.height<16?Math.pow(Math.sin(clamp(v,0,1)*Math.PI/2),1.4):Math.pow(smooth(clamp(v*1.25,0,1)),.64)):Math.pow(Math.sin(clamp(v,0,1)*Math.PI/2),1.25);
    const warp=theta+.055*Math.sin(u*4.2+theta*5);
    const drainage=Math.pow(1-Math.abs(2*noise(warp,34,seed^493)-1),2);
    const channels=drainage*(.20+.80*Math.sin(Math.PI*u))*profile*(.15+.35*(1-profile));
    const ledges=(noise(warp+.12*u,18,seed^7211)-.5)*Math.sin(Math.PI*u)*profile;
-   const y=-2.6+(summit+2.6)*Math.max(0,profile-channels*.76)+layer.height*.18*ledges;
+   const y=-2.6+(summit+2.6)*Math.max(0,profile-channels*(desert?1.13:.76))+layer.height*(desert?.24:.18)*ledges;
    const k=(i*(sides+1)+j)*3;
    pos[k]=Math.sin(theta)*r;pos[k+1]=y;pos[k+2]=Math.cos(theta)*r;
   }
@@ -85,7 +88,8 @@ function ridgeGeometry(seed,layer,mobile){
 const PALETTES={
  forest:{foliage:0x647552,stone:0x69625b,snow:0xe4e9e9,snowline:28},
  river:{foliage:0x596f60,stone:0x6a645e,snow:0xe4e9ea,snowline:22},
- snow:{foliage:0x869392,stone:0x7b7976,snow:0xe5ebed,snowline:4}
+ snow:{foliage:0x869392,stone:0x7b7976,snow:0xe5ebed,snowline:4},
+ desert:{foliage:0xbba180,stone:0x936850,snow:0xd9a374,snowline:1000}
 };
 const VERTEX=`
  varying vec3 vTerrain,vNormal;
@@ -105,7 +109,7 @@ const VERTEX=`
 const FRAGMENT=`
  varying vec3 vTerrain,vNormal;varying float vDistance;
  uniform vec3 foliage,stone,snow,atmosphere,keyDirection;
- uniform float snowline,layerHaze,layerHeight;
+ uniform float snowline,layerHaze,layerHeight,desert;
  float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float n2(vec2 p){
   vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -144,6 +148,23 @@ const FRAGMENT=`
    float hold=smoothstep(.42,.90,up+.34*(erosion-.5)+.22*(vein-.5)-.22*darkCrevice);
    float ice=clamp(drift*hold,0.,1.);
    vec3 albedo=mix(rock,snow*(.84+.13*erosion),ice);
+   if(desert>.5){
+    // Eroded sedimentary bedding: long, discontinuous veins of variable
+    // thickness, mineral patches and cooler exposed rock faces.
+    float fold=n2(world*.027+vec2(4.2,9.3));
+    float bedY=vTerrain.y*.36+world.x*.014-world.y*.019+fold*1.34+.23*erosion;
+    float layerU=world.x*.043+world.y*.037;
+    float mineral=n2(vec2(layerU,bedY));
+    float fineBed=n2(vec2(layerU*.48+fold,bedY*2.7));
+    float brokenBed=smoothstep(.35,.76,mineral*.78+fineBed*.22);
+    float seams=smoothstep(.73,.92,fineBed)*smoothstep(.41,.70,mineral)*smoothstep(.25,.85,1.-up);
+    float faceGrain=n2(world*.61+vec2(vTerrain.y*.12,-vTerrain.y*.37));
+    vec3 sandstone=mix(stone,foliage,.16+.49*brokenBed+.16*fold+.12*up);
+    albedo=sandstone*(.76+.25*erosion+.12*coarse+.10*faceGrain)*(1.-.19*seams-.25*darkCrevice);
+    // The strongest vertical channels retain relief, without black stripes.
+    n=normalize(n+vec3((faceGrain-.5)*.24,(fineBed-.5)*.13,(vein-.5)*.20)*(1.-up));
+    haze=clamp(haze+.035,0.,.86);
+   }
    float sun=max(0.,dot(n,normalize(keyDirection)));
    float bounce=max(0.,dot(n,normalize(vec3(.34,.54,-.58))));
    vec3 lit=albedo*(.43+.58*sun+.20*bounce);
@@ -162,7 +183,7 @@ function material(layer){
    foliage:{value:new THREE.Color(PALETTES.forest.foliage)},stone:{value:new THREE.Color(PALETTES.forest.stone)},
    snow:{value:new THREE.Color(PALETTES.forest.snow)},atmosphere:{value:new THREE.Color(0xb5b7ad)},
    keyDirection:{value:new THREE.Vector3(-.25,.45,.86).normalize()},snowline:{value:PALETTES.forest.snowline},
-   layerHaze:{value:layer.haze},layerHeight:{value:layer.height}
+   layerHaze:{value:layer.haze},layerHeight:{value:layer.height},desert:{value:0}
   },
   vertexShader:VERTEX,fragmentShader:FRAGMENT,side:THREE.FrontSide
  });
@@ -186,18 +207,19 @@ export function createMountainLandscape(scene,{mobile=false}={}){
   // background by only 13.5 local units. All layers move together.
   group.position.z=(Number.isFinite(distance)?distance:0)*.985;
   seed=Number(seed)>>>0;
-  if(currentSeed!==seed){
+  biome=PALETTES[biome]?biome:'forest';
+  const desert=biome==='desert';
+  if(currentSeed!==seed||(currentBiome==='desert')!==desert){
    currentSeed=seed;
    for(let i=0;i<ranges.length;i++){
     const {mesh,layer}=ranges[i];mesh.geometry.dispose();
-    mesh.geometry=ridgeGeometry((seed^Math.imul(i+1,0x6a09e667))>>>0,layer,mobile);
+    mesh.geometry=ridgeGeometry((seed^Math.imul(i+1,0x6a09e667))>>>0,layer,mobile,desert);
    }
   }
-  biome=PALETTES[biome]?biome:'forest';
   if(currentBiome!==biome){
    currentBiome=biome;const p=PALETTES[biome];
    for(const mesh of meshes){const u=mesh.material.uniforms;
-    u.foliage.value.setHex(p.foliage);u.stone.value.setHex(p.stone);u.snow.value.setHex(p.snow);u.snowline.value=p.snowline;
+    u.foliage.value.setHex(p.foliage);u.stone.value.setHex(p.stone);u.snow.value.setHex(p.snow);u.snowline.value=p.snowline;u.desert.value=Number(desert);
    }
   }
   for(const mesh of meshes){

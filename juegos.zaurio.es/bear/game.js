@@ -8,7 +8,7 @@ $('biomeSelect').addEventListener('change',()=>gameAudio.setBiome($('biomeSelect
 const names={brown:'🐻',panda:'🐼',polar:'🐻‍❄️'};
 function syncHat(){const hat=$('accessory').value==='hat';$('hatColor').hidden=!hat;$('color').disabled=!hat;}
 $('accessory').addEventListener('change',syncHat);syncHat();
-const biomes={forest:'Bosque',river:'Río y montañas',snow:'Nieve'};
+const biomes={forest:'Bosque',river:'Río y montañas',snow:'Nieve',desert:'Desierto'};
 let chosen='brown', ws=null, session=null, state=null, lane=0, jumpHeld=false, reconnects=0, connectionEpoch=0, reconnectTimer=0, lastScore=0, noticeUntil=0, busy=false;
 let scene, soloRoom=null, soloLastHud=0, soloPauseAt=null, lastInventory=0,lastMap=0,pendingNextMap=null,nextMapTimer=0;
 const roundNumber=m=>Math.max(1,Number(m.mapNumber)||1);
@@ -33,7 +33,7 @@ $('solo').onclick=startSolo;
 $('create').onclick=()=>enter(true);$('join').onclick=()=>enter(false);$('code').addEventListener('keydown',e=>{if(e.key==='Enter')enter(false);});$('copy').onclick=async()=>{if(!session)return;const u=new URL(location.origin+'/bear');u.searchParams.set('room',session.code);try{await navigator.clipboard.writeText(u.href);$('copy').querySelector('span').textContent='Copiado';setTimeout(()=>$('copy').querySelector('span').textContent='Copiar enlace',1800);}catch{$('lobbyError').textContent='Código de sala: '+session.code;}};
 function send(x){if(ws?.readyState===WebSocket.OPEN){ws.send(JSON.stringify(x));return true;}return false;}
 function connect(){if(!session)return;const epoch=connectionEpoch;const url=new URL(base+'/room/'+encodeURIComponent(session.code),location.origin);url.protocol=url.protocol==='https:'?'wss:':'ws:';url.searchParams.set('token',session.token);const socket=new WebSocket(url);ws=socket;$('connection').textContent='Conectando…';socket.onopen=()=>{if(epoch!==connectionEpoch||ws!==socket)return;gameAudio.setDisconnected(false);$('connection').textContent='Conectado';$('resultError').textContent='';reconnects=0;};socket.onmessage=e=>{if(epoch!==connectionEpoch||ws!==socket)return;let m;try{m=JSON.parse(e.data);}catch{return;}if(m.type==='error'){const message=m.error||m.message||'La sala no pudo procesar la acción.';if(state?.phase==='results'){clearNextPending();update(state);$('resultError').textContent=message;}else $('lobbyError').textContent=message;return;}if(m.type!=='state'||!Array.isArray(m.players)||!session)return;state=m;update(m);};socket.onclose=()=>{if(epoch!==connectionEpoch||ws!==socket||!session)return;gameAudio.setDisconnected(true);$('connection').textContent='Conexión perdida';$('start').disabled=true;if(!$('lobby').hidden)$('lobbyHint').textContent='Reconectando…';if(state?.phase==='results'){clearNextPending();update(state);$('resultError').textContent='Conexión perdida. Intentando recuperar la sala…';}if(reconnects++<3){reconnectTimer=setTimeout(connect,1000*reconnects);}else{$('lobbyError').textContent='No se pudo recuperar la conexión.';if(!$('hud').hidden){const a=$('announcement');a.textContent='Conexión perdida';a.classList.add('small');}if(state?.phase==='results')$('resultError').textContent='No se pudo recuperar la sala.';if(!state||state.phase==='lobby')show('lobby');}};}
-function reset(){gameAudio.resetState();connectionEpoch++;clearTimeout(reconnectTimer);if(!soloRoom)send({type:'leave'});ws?.close();ws=null;soloRoom=null;soloPauseAt=null;session=null;state=null;lane=0;lastScore=0;lastInventory=0;noticeUntil=0;clearRound();$('connection').textContent='Listo para jugar';$('lobbyError').textContent='';show('menu');}
+function reset(){worldTouches.clear();clearRaceContacts();gameAudio.resetState();connectionEpoch++;clearTimeout(reconnectTimer);if(!soloRoom)send({type:'leave'});ws?.close();ws=null;soloRoom=null;soloPauseAt=null;session=null;state=null;lane=0;lastScore=0;lastInventory=0;noticeUntil=0;clearRound();$('connection').textContent='Listo para jugar';$('lobbyError').textContent='';show('menu');}
 $('leave').onclick=reset;$('quitPractice').onclick=reset;$('backMenu').onclick=reset;$('again').onclick=continueMap;$('start').onclick=()=>{if(!send({type:'start'}))$('lobbyError').textContent='Todavía no estás conectado.';};
 function row(p,detail){const li=document.createElement('li');const icon=document.createElement('span');icon.className='player-icon';icon.textContent=names[p.bear]||'🐻';const n=document.createElement('span');n.className='player-name';n.textContent=p.name+(p.id===session?.id?' (tú)':'');const d=document.createElement('small');d.textContent=detail;li.append(icon,n,d);return li;}
 function lobbyRow(p,host){const li=document.createElement('li');li.classList.toggle('me',p.id===session?.id);const icon=document.createElement('span');icon.className='player-icon';icon.setAttribute('aria-hidden','true');icon.textContent=names[p.bear]||'🐻';const group=document.createElement('div');group.className='player-info';const n=document.createElement('span');n.className='player-name';n.textContent=p.name+(p.id===session?.id?' (tú)':'');const d=document.createElement('small');d.className='player-state'+(p.connected?' ready':'');d.textContent=(p.id===host?'Anfitrión · ':'')+(p.connected?'Listo':'Conectando');group.append(n,d);li.append(icon,group);return li;}
@@ -45,7 +45,7 @@ function continueMap(){
  if(!send({type:'next-map',mapNumber:number})){$('resultError').textContent='Todavía no estás conectado.';return;}
  pendingNextMap=number;update(state);nextMapTimer=setTimeout(()=>{if(pendingNextMap!==number)return;clearNextPending();if(state?.phase==='results'&&roundNumber(state)===number){update(state);$('resultError').textContent='No se ha confirmado el siguiente mapa. Inténtalo otra vez.';}},6000);
 }
-function update(m){if(!session)return;const me=m.players.find(p=>p.id===session.id);if(!me){reset();$('error').textContent='La sala ha expirado o ya no estás en ella.';return;}const round=roundNumber(m);if(round!==lastMap){lastMap=round;lane=0;startTouch=null;lastScore=me.score;lastInventory=Number(me.inventory)||0;noticeUntil=0;clearNextPending();$('announcement').textContent='';$('resultError').textContent='';}gameAudio.sync(m,me);if(m.phase==='lobby'){show('lobby');$('players').replaceChildren(...m.players.map(p=>lobbyRow(p,m.host)));$('count').textContent=m.players.length+'/8';$('roomCapacity').style.width=(m.players.length/8*100)+'%';$('lobbyBiome').textContent='Mapa '+round+' · '+biomeName(m.biome);$('start').hidden=m.host!==session.id;$('start').disabled=m.players.filter(p=>p.connected).length<2;const ready=m.players.filter(p=>p.connected).length;$('lobbyHint').textContent=m.host!==session.id?'Esperando al anfitrión…':ready<2?'Esperando al menos otro oso…':'Todo listo para empezar.';return;}
+function update(m){if(!session)return;const me=m.players.find(p=>p.id===session.id);if(!me){reset();$('error').textContent='La sala ha expirado o ya no estás en ella.';return;}const round=roundNumber(m);if(round!==lastMap){lastMap=round;lane=0;worldTouches.clear();lastScore=me.score;lastInventory=Number(me.inventory)||0;noticeUntil=0;clearNextPending();$('announcement').textContent='';$('resultError').textContent='';}gameAudio.sync(m,me);if(m.phase==='lobby'){show('lobby');$('players').replaceChildren(...m.players.map(p=>lobbyRow(p,m.host)));$('count').textContent=m.players.length+'/8';$('roomCapacity').style.width=(m.players.length/8*100)+'%';$('lobbyBiome').textContent='Mapa '+round+' · '+biomeName(m.biome);$('start').hidden=m.host!==session.id;$('start').disabled=m.players.filter(p=>p.connected).length<2;const ready=m.players.filter(p=>p.connected).length;$('lobbyHint').textContent=m.host!==session.id?'Esperando al anfitrión…':ready<2?'Esperando al menos otro oso…':'Todo listo para empezar.';return;}
 const ranking=Array.isArray(m.rankings)?m.rankings.map(id=>m.players.find(p=>p.id===id)).filter(Boolean):sorted(m.players);if(m.phase==='results'){
  show('results');
  const leader=ranking.find(p=>p.id===m.winner)||ranking[0];
@@ -71,15 +71,48 @@ ann.classList.toggle('small',true);if(intro)text('announcement','');else if(me.s
 $('standings').replaceChildren(...ranking.map(p=>{const li=document.createElement('li');li.classList.toggle('me',p.id===me.id);const a=document.createElement('span');a.textContent=p.name;const b=document.createElement('b');b.textContent=p.score;li.append(a,b);return li;}));}
 function control(dir,jump=false,skill=false){if(!state||state.phase!=='racing'||!session)return;const me=state.players.find(p=>p.id===session.id);if(!me||me.status!=='racing')return;if(dir!==0)lane=Math.min(1,Math.max(-1,lane+dir));if(soloRoom){handleInput(soloRoom,soloRoom.players[0],{lane,jump,skill,mapNumber:state.mapNumber},performance.now());}else send({type:'input',lane,jump,skill,mapNumber:state.mapNumber});}
 document.addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement||e.target instanceof HTMLButtonElement&&e.key===' '||$('hud').hidden)return;if(['ArrowLeft','ArrowRight','ArrowUp',' ','a','d','w','e','E'].includes(e.key)){e.preventDefault();if(e.repeat)return;if(e.key==='ArrowLeft'||e.key==='a')control(-1);else if(e.key==='ArrowRight'||e.key==='d')control(1);else if(e.key.toLowerCase()==='e')control(0,false,true);else control(0,true);}});
-// Every thumb gets its own pointerdown, including a non-primary touch.
-// Browsers can suppress the click from a second concurrent touch; handle the
-// input immediately and suppress its later compatibility click. Mouse clicks
-// and keyboard/AT activation keep their normal native semantics.
-function bindRaceButton(id,action){const button=$(id);let touchAt=-Infinity;
- button.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||button.disabled)return;e.preventDefault();touchAt=performance.now();action();});
- button.addEventListener('click',e=>{if(button.disabled)return;const afterTouch=performance.now()-touchAt<800&&(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||!e.pointerType);if(e.detail!==0&&afterTouch)return;action();});
+// A physical contact is dispatched at pointerdown exactly once. Pointer clicks
+// are never a second input, irrespective of how long the thumb was held.
+// Only non-pointer click activation (keyboard/assistive technology) uses click.
+const clearRaceContacts=()=>{for(const clear of bindRaceButton.clearers||[])clear();};
+function bindRaceButton(id,action){
+ const button=$(id),contacts=new Set();let pendingPointerClick=false,keyboardActivation=false;
+ (bindRaceButton.clearers??=new Set()).add(()=>{contacts.clear();pendingPointerClick=false;keyboardActivation=false;});
+ button.addEventListener('pointerdown',e=>{
+  if(button.disabled||(e.pointerType!=='touch'&&e.button!==0)||contacts.has(e.pointerId))return;
+  contacts.add(e.pointerId);pendingPointerClick=true;keyboardActivation=false;
+  e.preventDefault();
+  try{button.setPointerCapture(e.pointerId);}catch{}
+  action();
+ });
+ const end=e=>{contacts.delete(e.pointerId);};
+ button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
+ button.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;if(e.repeat){e.preventDefault();return;}keyboardActivation=true;});
+ button.addEventListener('contextmenu',e=>e.preventDefault());
+ button.addEventListener('click',e=>{
+  if(button.disabled)return;
+  // Modern PointerEvent clicks expose their originating device. Legacy
+  // compatibility mouse clicks have a click count or touch source metadata.
+  const nativePointer=e.detail!==0||!!e.pointerType||!!e.sourceCapabilities?.firesTouchEvents||
+   (typeof e.pointerId==='number'&&e.pointerId>=0);
+  if(nativePointer){pendingPointerClick=false;keyboardActivation=false;return;}
+  // A modern non-pointer click has pointerId -1. Explicit keyboard
+  // activation also wins over a stale pending compatibility click.
+  if(keyboardActivation||e.pointerId===-1){pendingPointerClick=false;keyboardActivation=false;action();return;}
+  // Some older browser compatibility MouseEvents expose only detail=0.
+  // Consume the pending contact once, not according to elapsed time.
+  if(pendingPointerClick){pendingPointerClick=false;return;}
+  action();
+ });
 }
 bindRaceButton('left',()=>control(-1));bindRaceButton('right',()=>control(1));bindRaceButton('jump',()=>control(0,true));bindRaceButton('skill',()=>control(0,false,true));
-let startTouch=null;$('world').addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!$('hud').hidden)startTouch=[e.clientX,e.clientY];});$('world').addEventListener('pointerup',e=>{if(!startTouch)return;const dx=e.clientX-startTouch[0],dy=e.clientY-startTouch[1];startTouch=null;if(Math.abs(dx)>30&&Math.abs(dx)>Math.abs(dy))control(Math.sign(dx));else if(dy<-25)control(0,true);});$('world').addEventListener('pointercancel',()=>startTouch=null);
-document.addEventListener('visibilitychange',()=>{if(!soloRoom||soloRoom.phase==='results')return;const now=performance.now();if(document.hidden&&soloPauseAt===null)soloPauseAt=now;else if(!document.hidden&&soloPauseAt!==null){soloRoom.startsAt+=now-soloPauseAt;soloPauseAt=null;}});
+// Track only touches that actually started on the world. A button's pointer
+// cannot accidentally complete a world swipe when it drifts off the control.
+const worldTouches=new Map(),world=$('world');
+world.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||$('hud').hidden)return;worldTouches.set(e.pointerId,[e.clientX,e.clientY]);try{world.setPointerCapture(e.pointerId);}catch{}});
+world.addEventListener('pointerup',e=>{const start=worldTouches.get(e.pointerId);if(!start)return;worldTouches.delete(e.pointerId);const dx=e.clientX-start[0],dy=e.clientY-start[1];if(Math.abs(dx)>30&&Math.abs(dx)>Math.abs(dy))control(Math.sign(dx));else if(dy<-25)control(0,true);});
+const clearWorldTouch=e=>worldTouches.delete(e.pointerId);
+world.addEventListener('pointercancel',clearWorldTouch);world.addEventListener('lostpointercapture',clearWorldTouch);
+addEventListener('blur',()=>{worldTouches.clear();clearRaceContacts();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){worldTouches.clear();clearRaceContacts();}if(!soloRoom||soloRoom.phase==='results')return;const now=performance.now();if(document.hidden&&soloPauseAt===null)soloPauseAt=now;else if(!document.hidden&&soloPauseAt!==null){soloRoom.startsAt+=now-soloPauseAt;soloPauseAt=null;}});
 addEventListener('pagehide',()=>ws?.close());

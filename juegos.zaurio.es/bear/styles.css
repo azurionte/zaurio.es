@@ -231,3 +231,31 @@ body.playing.solo-mode .topbar #connection{display:none}
  body:not(.solo-mode) .score-card strong{font-size:19px}
  body:not(.solo-mode) .score-card #roundScore{font-size:9px}
 }
+
+/* Independent thumb pads: ample touch area and a gap that is easy to feel.
+   No shared capsule or middle divider; the trail remains a swipe surface. */
+@media(pointer:coarse){
+ .mobile-controls .direction-pad{display:flex;align-items:flex-end;gap:12px;padding:0;min-height:0;border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;pointer-events:none}
+ .mobile-controls .direction-pad:after{display:none}
+ .mobile-controls .direction-pad button{pointer-events:auto;display:grid;place-items:center;width:clamp(64px,18vw,78px);height:clamp(64px,18vw,78px);min-height:64px;border:1px solid #e8efd069;border-radius:23px;background:linear-gradient(150deg,#284438e8,#10241bec);box-shadow:0 6px 16px #0005,inset 0 1px #ffffff20;backdrop-filter:blur(8px);color:#fff9e9;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ .mobile-controls .direction-pad button svg{width:32px;height:32px;filter:drop-shadow(0 1px 3px #0005)}
+ .mobile-controls .direction-pad button:hover:not(:disabled){background:linear-gradient(150deg,#284438e8,#10241bec)}
+ .mobile-controls .direction-pad button:active:not(:disabled){color:#372a16;background:#ffda8b;border-color:#ffecc1;box-shadow:inset 0 2px 6px #0003}
+ .mobile-controls .direction-pad button:focus-visible{outline-offset:3px}
+ .mobile-controls .action-pad button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+ .mobile-controls .action-pad #jump{width:clamp(68px,19vw,84px);height:clamp(68px,19vw,84px);font-size:29px}
+ .mobile-controls .action-pad #skill{width:clamp(54px,15vw,64px);height:clamp(54px,15vw,64px)}
+}
+@media(pointer:coarse) and (max-width:365px){
+ .mobile-controls .direction-pad{gap:7px}
+ .mobile-controls .direction-pad button{width:62px;height:62px;min-height:62px;border-radius:20px}
+ .mobile-controls .direction-pad button svg{width:29px;height:29px}
+ .mobile-controls .action-pad{gap:7px}
+ .mobile-controls .action-pad #jump{width:65px;height:65px}
+ .mobile-controls .action-pad #skill{width:53px;height:53px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:420px) and (min-width:366px){
+ .mobile-controls .direction-pad button{width:68px;height:68px;min-height:68px;border-radius:21px}
+ .mobile-controls .action-pad #jump{width:74px;height:74px}
+ .mobile-controls .action-pad #skill{width:57px;height:57px}
+}

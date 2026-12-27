@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {sculptBearAnatomy} from './bear-anatomy.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)};
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -95,6 +96,7 @@ export function createGuardHairGeometry(body,kind,mobile){
 }
 
 export function addGuardHair(body,kind,mobile,detailMap){
+ sculptBearAnatomy(body.parent,kind);
  const geometry=createGuardHairGeometry(body,kind,mobile);if(!geometry)return null;
  const m=new THREE.MeshStandardMaterial({map:body.material.map,color:0xffffff,roughness:.91,vertexColors:true,metalness:0,side:THREE.DoubleSide,envMapIntensity:.68});
  installCoatShader(m,kind,detailMap,true);

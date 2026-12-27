@@ -51,7 +51,7 @@ function ease(param,value,at,seconds=.14){
  try{param.cancelScheduledValues(at);param.setTargetAtTime(value,at,Math.max(.01,seconds/3));}catch{param.value=value;}
 }
 export function createAudio(toggle){
- let ctx=null, master=null, ambience=null, music=null, effects=null, windGain=null, riverGain=null, noise=null;
+ let ctx=null, master=null, ambience=null, music=null, effects=null, windGain=null, riverGain=null, windLow=null, windHigh=null, noise=null;
  let musicChannel=null,musicMode='lobby',cinematicIntro=false;
  let muted=readPref(), unavailable=false, disconnected=false, scene='menu', biome='forest', ticker=null,suspendTimer=null,
      nextMusic=0,musicBar=0,nextBird=0,previous=null,footDistance=0,lastFoot=0,lastCue={};
@@ -71,12 +71,15 @@ export function createAudio(toggle){
  refreshToggle();
  const mix=()=>{
   if(!ctx)return;
-  const t=ctx.currentTime, racing=scene==='hud', snow=biome==='snow', river=biome==='river';
+  const t=ctx.currentTime, racing=scene==='hud', snow=biome==='snow', river=biome==='river', desert=biome==='desert';
   ease(master.gain,muted||hidden()?0:disconnected?.38:.93,t,.22);
   ease(music.gain,disconnected?.24:racing?(cinematicIntro?.58:.84):scene==='results'?.71:.84,t,.6);
   ease(ambience.gain,racing?.39:scene==='results'?.25:.36,t,.6);
   ease(effects.gain,disconnected?.20:.78,t,.25);
-  ease(windGain.gain,snow?.18:racing?.15:.12,t,.6);
+  // Dry air has less low rumble and a quieter, slightly brighter texture.
+  ease(windGain.gain,desert?(racing?.105:.09):snow?.18:racing?.15:.12,t,.6);
+  ease(windLow.frequency,desert?980:740,t,.6);
+  ease(windHigh.frequency,desert?165:85,t,.6);
   ease(riverGain.gain,river?.16:0,t,.6);
  };
  function init(){
@@ -95,7 +98,7 @@ export function createAudio(toggle){
    const cross=Math.min(2048,n/8)|0;
    for(let i=0;i<cross;i++){const a=i/(cross-1);data[n-cross+i]=data[n-cross+i]*(1-a)+data[cross-1-i]*a;}
    noise=ctx.createBuffer(1,n,ctx.sampleRate);noise.getChannelData(0).set(data);
-   const src=ctx.createBufferSource(),low=ctx.createBiquadFilter(),low2=ctx.createBiquadFilter();
+   const src=ctx.createBufferSource(),low=windLow=ctx.createBiquadFilter(),low2=windHigh=ctx.createBiquadFilter();
    src.buffer=noise;src.loop=true;
    low.type='lowpass';low.frequency.value=740;low.Q.value=.42;
    low2.type='highpass';low2.frequency.value=85;low2.Q.value=.32;
@@ -112,7 +115,7 @@ export function createAudio(toggle){
  function startTicker(){
   if(!running()||ticker!==null)return;
   if(!nextMusic||nextMusic<ctx.currentTime-.3)nextMusic=ctx.currentTime+.12;
-  if(!nextBird||nextBird<ctx.currentTime-.5)nextBird=ctx.currentTime+pick(2,5);
+  if(!nextBird||nextBird<ctx.currentTime-.5)nextBird=ctx.currentTime+(biome==='desert'?pick(10,18):pick(2,5));
   ticker=setInterval(schedule,120);schedule();
  }
  function stopTicker(){if(ticker!==null){clearInterval(ticker);ticker=null;}}
@@ -165,7 +168,13 @@ export function createAudio(toggle){
   nextMusic=at+.08;if(running())schedule();
  }
  function setScene(value){if(value===scene)return;scene=value;switchTheme(value==='hud'?'race':'lobby');mix();}
- function setBiome(value){if(!['forest','river','snow'].includes(value)||value===biome)return;biome=value;mix();}
+ function setBiome(value){
+  if(!['forest','river','snow','desert'].includes(value)||value===biome)return;
+  const wasDesert=biome==='desert';biome=value;
+  // Do not carry a dense woodland bird schedule across a desert boundary.
+  if(ctx&&(wasDesert||biome==='desert'))nextBird=ctx.currentTime+(biome==='desert'?pick(10,18):pick(2,5));
+  mix();
+ }
  function setDisconnected(value){value=!!value;if(disconnected===value)return;disconnected=value;previous=null;footDistance=0;mix();}
  function resetState(){previous=null;footDistance=0;lastCue={};lastFoot=0;cinematicIntro=false;setDisconnected(false);mix();}
  function pan(destination,value=0){
@@ -213,6 +222,13 @@ export function createAudio(toggle){
   chord.mel.forEach(([b,n],i)=>pluck(bus,n,t+b*beat,.083,i%2?.20:-.20,.69));
  }
  function bird(t){
+  if(biome==='desert'){
+   // An occasional distant, low dry-land bird call rather than forest chatter.
+   const f=pick(1050,1580),side=pick(-.75,.75);
+   tone(ambience,f,t,.12,.048,'sine',f*1.16,.025,.085,side);
+   if(Math.random()<.30)tone(ambience,f*.95,t+.24,.105,.032,'sine',f*.88,.02,.07,side);
+   return;
+  }
   if(biome==='snow'&&Math.random()<.57)return;
   const base=pick(1500,2350),side=pick(-.75,.75),n=Math.random()<.65?2:3;
   for(let i=0;i<n;i++){
@@ -227,8 +243,8 @@ export function createAudio(toggle){
   // Schedule only a modest lookahead and skip stale slots after foregrounding.
   if(nextMusic<t-.3)nextMusic=t+.10;
   if(nextMusic<t+.25&&musicChannel){const isRace=musicMode==='race';(isRace?scheduleRace:scheduleLobby)(musicChannel.gain,nextMusic,musicBar++);nextMusic+=4*(isRace?raceBeat:lobbyBeat);}
-  if(nextBird<t-.5)nextBird=t+.8;
-  if(nextBird<t+.22){bird(nextBird);nextBird+=pick(biome==='snow'?8:4.7,biome==='river'?12:10.5);}
+  if(nextBird<t-.5)nextBird=t+(biome==='desert'?pick(10,18):.8);
+  if(nextBird<t+.22){bird(nextBird);nextBird+=biome==='desert'?pick(14,24):pick(biome==='snow'?8:4.7,biome==='river'?12:10.5);}
  }
  function noiseHit(t,dur,volume,frequency=650,type='lowpass',side=0){
   if(!noise||!running())return;
@@ -246,7 +262,13 @@ export function createAudio(toggle){
   switch(name){
    case 'menu':note(79,t,.085,.11);note(83,t+.025,.11,.06);break;
    case 'move':noiseHit(t,.14,.15,820,'bandpass',side);note(62,t,.09,.055,side);break;
-   case 'foot':noiseHit(t,.12,.064,biome==='snow'?1400:biome==='river'?780:560,'bandpass',side);tone(effects,92,t,.085,.035,'sine',66,.012,.05,side);break;
+   case 'foot':
+    if(biome==='desert'){
+     noiseHit(t,.15,.058,1250,'bandpass',side);tone(effects,84,t,.078,.026,'sine',62,.012,.048,side);
+    }else{
+     noiseHit(t,.12,.064,biome==='snow'?1400:biome==='river'?780:560,'bandpass',side);tone(effects,92,t,.085,.035,'sine',66,.012,.05,side);
+    }
+    break;
    case 'jump':noiseHit(t,.23,.09,1150,'bandpass');tone(effects,270,t,.22,.115,'sine',460,.02,.14);break;
    case 'land':noiseHit(t,.17,.10,510);tone(effects,112,t,.12,.065,'sine',70,.012,.07);break;
    case 'squirrelReady':note(86,t,.135,.11);note(90,t+.09,.15,.09);break;
