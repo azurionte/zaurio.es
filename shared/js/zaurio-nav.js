@@ -76,6 +76,12 @@
           icon: `${sharedBase}/assets/brand/trivialodon-icono.png`,
           tag: "soon",
         },
+        {
+          type: "link",
+          href: "https://juegos.zaurio.es/bear",
+          label: "Bear With Me",
+          icon: `${sharedBase}/assets/brand/bear-with-me-icon.webp`,
+        },
       ],
     },
   ];

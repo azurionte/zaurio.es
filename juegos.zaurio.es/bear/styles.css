@@ -259,3 +259,41 @@ body.playing.solo-mode .topbar #connection{display:none}
  .mobile-controls .action-pad #jump{width:74px;height:74px}
  .mobile-controls .action-pad #skill{width:57px;height:57px}
 }
+
+/* Racing status takes the top edge; utility actions never displace the map.
+   Keep the existing single-line landscape HUD when there is room beside it. */
+body.playing{--race-hud-top:max(5px,calc(env(safe-area-inset-top) + 3px));--race-utility-offset:57px}
+@media(pointer:coarse) and (orientation:portrait),(pointer:coarse) and (orientation:landscape) and (max-width:479px){
+ body.playing #hud{top:var(--race-hud-top)}
+ body.playing .topbar{top:calc(var(--race-hud-top) + var(--race-utility-offset))}
+ body.playing.solo-mode .topbar{left:auto;justify-content:flex-end}
+ body.playing.solo-mode .topbar .home{display:none}
+ body.playing .standings{margin-top:57px}
+ body.playing.race-intro .topbar{top:var(--race-hud-top)}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:365px){
+ body.playing{--race-utility-offset:52px}
+ body.playing .standings{margin-top:57px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:480px) and (max-width:599px){
+ body.playing:not(.solo-mode) #hud{top:var(--race-hud-top)}
+ body.playing:not(.solo-mode) .topbar{top:calc(var(--race-hud-top) + var(--race-utility-offset))}
+ body.playing:not(.solo-mode) .standings{margin-top:57px}
+ body.playing.race-intro:not(.solo-mode) .topbar{top:var(--race-hud-top)}
+}
+/* In a keyboard/mouse race the map also lives on the first row. Controls
+   stay attached to the right where they cannot consume its width. */
+@media(pointer:fine) and (min-width:800px){
+ body.playing #hud{top:max(12px,env(safe-area-inset-top))}
+ body.playing .hud-grid{margin-right:270px;grid-template-columns:minmax(108px,auto) minmax(100px,380px) minmax(100px,auto);align-items:stretch}
+ body.playing .score-card,body.playing .rank-card,body.playing .race-progress{min-width:0;padding:8px 11px;display:flex;flex-direction:column;justify-content:center;gap:6px;border-radius:12px}
+ body.playing .hud-value,body.playing .progress-label,body.playing .progress-detail{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+ body.playing .score-card strong,body.playing .rank-card strong{font-size:23px;line-height:1;white-space:nowrap}
+ body.playing .rank-detail{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:6px}
+ body.playing .race-progress #biome{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+ body.playing .race-progress .track{height:5px;flex:1;min-width:24px;margin:0}
+ body.playing.solo-mode .hud-grid{margin-right:130px}
+ body.playing .topbar{left:auto;top:max(12px,env(safe-area-inset-top));justify-content:flex-end}
+ body.playing .topbar .home span{display:none}
+ body.playing.solo-mode .topbar .home{display:none}
+}
