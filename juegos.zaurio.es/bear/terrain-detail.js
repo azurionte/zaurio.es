@@ -11,7 +11,11 @@ export function terrainChunkOpenings(openings,index){
 }
 export function terrainOpeningKey(openings){return openings.map(o=>String(o.id)+'|'+o.z+'|'+o.lane+'|'+o.all).sort().join(';');}
 export function terrainHoleAt(x,z,openings=[]){return openings.some(o=>Math.abs(z-o.z)<=2.06&&(o.all||Math.abs(x-terrainLaneX(o.lane))<=1.28));}
-export function terrainRelief(x,z,seed=0,openings=[]){
+// Shared, shallow meander beside the west edge of the three playable lanes.
+// A natural channel never intrudes into |x|<=3.75 even at its nearest bend.
+export function alpineChannel(z,seed=0){const phase=(seed%997)*.0127;return {center:-8.05+.72*Math.sin(z*.038+phase)+.28*Math.sin(z*.094+phase*.47),halfWidth:2.22+.25*Math.sin(z*.055+phase*.8)};}
+export function alpineWaterAt(x,z,seed=0,margin=0){const c=alpineChannel(z,seed);return Math.abs(x-c.center)<c.halfWidth+margin;}
+export function terrainRelief(x,z,seed=0,openings=[],biome='forest'){
  const phase=(seed%997)*.0127,ax=Math.abs(x);
  // Smooth, broad low-relief undulation of the playable three-lane trail. The
  // compacted running surface has shallow ruts, not artifical stepped ramps.
@@ -24,10 +28,20 @@ export function terrainRelief(x,z,seed=0,openings=[]){
  // A hole's cut edge is always flush with its existing wall (y=0). Flatten
  // the entire rectangular crossing, then feather back into the natural banks.
  let rim=1;for(const o of openings){const dz=Math.max(0,Math.abs(z-o.z)-2.12);if(dz>=1.38)continue;const dx=o.all?0:Math.max(0,Math.abs(x-terrainLaneX(o.lane))-1.28);if(dx>=1.0)continue;rim=Math.min(rim,smooth(0,1,Math.hypot(dx/.9,dz/1.35)));}
- return rim===0?0:height*rim;
+ height=rim===0?0:height*rim;
+ if(biome==='river'&&ax>3.75){
+  // Steeper, sparsely vegetated valley sides, not an enclosed pine tunnel.
+  const outer=Math.max(0,ax-11.5),slope=smooth(7,16,ax)*(1.12+.60*Math.sin(z*.065+x*.17+phase))+outer*.16;
+  height+=rim*slope;
+  const c=alpineChannel(z,seed),d=Math.abs(x-c.center)/c.halfWidth;
+  const bed=-1.00+.075*Math.sin(z*.34+phase)+.047*Math.sin(z*.83+x*.7);
+  const bank=bed+(.88-bed)*smooth(.70,1.44,d),mix=(1-smooth(1.10,1.65,d))*smooth(3.75,4.2,ax);
+  height=height*(1-mix)+bank*mix;
+ }
+ return height;
 }
-export function terrainNormal(x,z,seed=0,openings=[]){
- const d=.055,sx=(terrainRelief(x+d,z,seed,openings)-terrainRelief(x-d,z,seed,openings))/(2*d),sz=(terrainRelief(x,z+d,seed,openings)-terrainRelief(x,z-d,seed,openings))/(2*d),n=Math.hypot(sx,1,sz);return [-sx/n,1/n,-sz/n];
+export function terrainNormal(x,z,seed=0,openings=[],biome='forest'){
+ const d=.055,sx=(terrainRelief(x+d,z,seed,openings,biome)-terrainRelief(x-d,z,seed,openings,biome))/(2*d),sz=(terrainRelief(x,z+d,seed,openings,biome)-terrainRelief(x,z-d,seed,openings,biome))/(2*d),n=Math.hypot(sx,1,sz);return [-sx/n,1/n,-sz/n];
 }
 
 // Cheap, smooth 2D value noise; texture coordinates are global, not chunk UVs.
@@ -39,7 +53,7 @@ export function installTerrainMaterial(material,uniforms){
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,{bearTerrainBiome:{value:0}},uniforms);
   shader.vertexShader='varying vec2 vBearTerrainWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBearTerrainWorld=(modelMatrix*vec4(position,1.)).xz;');
-  shader.fragmentShader='varying vec2 vBearTerrainWorld;uniform sampler2D bearPathMap;uniform float bearTerrainEnabled;uniform float bearTerrainBiome;\n'+noiseGLSL+shader.fragmentShader
+  shader.fragmentShader='varying vec2 vBearTerrainWorld;uniform sampler2D bearPathMap;uniform float bearTerrainEnabled;uniform float bearTerrainBiome;uniform float bearTerrainSeed;uniform float bearAlpineReady;\n'+noiseGLSL+shader.fragmentShader
    .replace('#include <map_fragment>',`#ifdef USE_MAP
     vec2 terrainP=vBearTerrainWorld;
     vec2 terrainA=terrainP*.38;
@@ -86,11 +100,32 @@ export function installTerrainMaterial(material,uniforms){
      vec3 powder=mix(vec3(.82,.90,.96),vec3(1.05,1.05,1.04),macro);
      diffuseColor*=terrainGrass*vec4(mix(powder,packedSnow,packed*.68),1.);
     }else if(bearTerrainBiome>.5){
-     float wet=smoothstep(.38,.72,macro*.55+detail*.45);
-     diffuseColor*=mix(terrainGrass*vec4(vec3(.84,.95,.97),1.),
-       terrainPath*vec4(mix(vec3(.72,.80,.83),vec3(.98,.94,.87),wet),1.),pathBlend)*vec4(vec3(terrainGrain),1.);
+     // Alpine gravel and wet cobble banks have a separate physically styled
+     // UV source; exposed scree and high meadow blend according to location.
+     float riverPhase=mod(bearTerrainSeed,997.)*.0127;
+     float riverCenter=-8.05+.72*sin(terrainP.y*.038+riverPhase)+.28*sin(terrainP.y*.094+riverPhase*.47);
+     float riverHalf=2.22+.25*sin(terrainP.y*.055+riverPhase*.8);
+     float channelDistance=abs(terrainP.x-riverCenter)/riverHalf;
+     float bank=(1.-smoothstep(1.08,1.62,channelDistance));
+     float scree=smoothstep(.34,.72,macro*.6+detail*.4)*smoothstep(7.,15.,abs(terrainP.x));
+     float wet=bank*(1.-smoothstep(.70,1.32,channelDistance));
+     float pathLuma=dot(terrainPath.rgb,vec3(.2126,.7152,.0722));
+     vec3 gravel=mix(terrainPath.rgb,vec3(pathLuma),.74)*mix(vec3(.62,.73,.77),vec3(1.03,1.04,1.02),macro);
+     // During background texture loading, render locally generated slate
+     // and grit; never flash the old leaf-litter path in the alpine valley.
+     float grain=bearNoise2(terrainP*38.0),pebble=bearNoise2(terrainP*7.5);
+     vec3 fallback=mix(vec3(.22,.25,.25),vec3(.46,.48,.45),.48*macro+.30*pebble+.22*grain);
+     gravel=mix(fallback,gravel,bearAlpineReady);
+     gravel*=mix(1.,.55,wet);
+     vec3 meadow=terrainGrass.rgb*mix(vec3(.64,.95,.72),vec3(.95,1.15,.85),macro)*1.18;
+     float groundBlend=max(pathBlend,max(bank*.95,scree*.87));
+     diffuseColor.rgb*=mix(meadow,gravel,groundBlend)*terrainGrain;
     }else{
-     diffuseColor*=mix(terrainGrass,terrainPath,pathBlend)*vec4(vec3(terrainGrain),1.);
+     // Deep, humus-rich woodland and irregular litter, not a gravel trail.
+     float litter=smoothstep(.34,.72,macro*.6+detail*.4);
+     vec3 forestFloor=terrainGrass.rgb*mix(vec3(.53,.69,.43),vec3(.90,.98,.70),litter);
+     vec3 forestTrail=terrainPath.rgb*mix(vec3(.57,.53,.45),vec3(.88,.81,.65),macro);
+     diffuseColor.rgb*=mix(forestFloor,forestTrail,pathBlend)*terrainGrain;
     }
    #endif`)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -99,7 +134,7 @@ export function installTerrainMaterial(material,uniforms){
      roughnessFactor=mix(dryGround,clamp(roughnessFactor+.12-.08*detail,.69,.97),pathBlend);
      if(bearTerrainBiome>2.5)roughnessFactor=.94-.13*packed+.035*detail;
      else if(bearTerrainBiome>1.5)roughnessFactor=mix(.94,.66+.14*macro,packed);
-     else if(bearTerrainBiome>.5)roughnessFactor=mix(.88,.68+.14*macro,pathBlend);
+     else if(bearTerrainBiome>.5)roughnessFactor=mix(.94,.77+.15*macro,pathBlend);
     #endif`)
    .replace('#include <normal_fragment_maps>',`
     #if defined(USE_NORMALMAP_TANGENTSPACE) && defined(USE_MAP)
@@ -122,7 +157,7 @@ export function installTerrainMaterial(material,uniforms){
      #include <normal_fragment_maps>
     #endif`);
  };
- material.customProgramCacheKey=()=> 'bear-world-terrain-v4';material.needsUpdate=true;
+ material.customProgramCacheKey=()=> 'bear-world-terrain-v5-alpine';material.needsUpdate=true;
 }
 
 export function installNatureDetail(material,kind,snowCover,detailMap){

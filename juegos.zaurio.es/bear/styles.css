@@ -28,7 +28,7 @@
 #app:has(.game-front:not([hidden])) .vignette{opacity:1;background:linear-gradient(90deg,#09140de6 0%,#09140d84 38%,transparent 73%),linear-gradient(0deg,#07120aa0,transparent 58%)}
 #app:has(.game-front:not([hidden])) .topbar .pill{font-size:11px;background:#102419ac;border-color:#e3ddbd33;box-shadow:0 3px 14px #0003}
 .game-front{--dock-gold:#ffda8b;--dock-ink:#fff7e2;--dock-muted:#b8c5b4;position:absolute;z-index:3;left:clamp(20px,4.5vw,76px);top:max(72px,calc(env(safe-area-inset-top) + 60px));bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));width:min(448px,42vw);display:flex;flex-direction:column;justify-content:center;gap:17px;min-height:0;pointer-events:none;color:var(--dock-ink)}
-.game-title{flex:none;min-width:0;pointer-events:none;text-shadow:0 3px 14px #000d}
+.game-title{position:relative;top:-8px;flex:none;min-width:0;pointer-events:none;text-shadow:0 3px 14px #000d}
 .title-mark{display:flex;align-items:center;gap:8px;color:#ffe0a2;font-size:10px;font-weight:850;letter-spacing:.24em}
 .title-mark svg{width:24px;height:24px;filter:drop-shadow(0 2px 6px #0009)}
 .menu .game-title h1{font-size:clamp(56px,6.6vw,102px);font-weight:950;line-height:.77;letter-spacing:-.085em;margin:12px 0 11px;text-shadow:0 4px 0 #111b12aa,0 10px 24px #000a}
@@ -128,10 +128,10 @@
 @media(orientation:portrait){
  #app:has(.game-front:not([hidden])) .vignette{background:linear-gradient(180deg,#07140b91,transparent 27%,transparent 57%,#08150b92 81%,#07140ce0)}
  .game-front{left:max(10px,calc(env(safe-area-inset-left) + 6px));right:max(10px,calc(env(safe-area-inset-right) + 6px));width:auto;top:max(64px,calc(env(safe-area-inset-top) + 52px));bottom:max(9px,calc(env(safe-area-inset-bottom) + 5px));gap:12px;align-items:center;justify-content:space-between}
- .game-title{text-align:center;width:100%;max-width:560px}
+ .game-title{top:-6px;text-align:center;width:100%;max-width:560px}
  .title-mark{justify-content:center;font-size:9px;letter-spacing:.2em;gap:6px}
  .title-mark svg{width:20px;height:20px}
- .menu .game-title h1{font-size:clamp(35px,10.5vw,60px);line-height:1.05;white-space:nowrap;margin:5px 0 3px;letter-spacing:-.065em}
+ .menu .game-title h1{font-size:clamp(35px,10.5vw,60px);line-height:1.05;white-space:nowrap;margin:2px 0 3px;letter-spacing:-.065em}
  .menu .game-title h1 em{display:inline;font-size:.69em;margin:0 0 0 .11em;letter-spacing:-.055em;line-height:1.05}
  .game-title .intro{font-size:11px;line-height:1.25}
  .game-dock{width:min(100%,560px);margin-top:auto;padding:12px;gap:10px;border-radius:19px}
@@ -145,8 +145,9 @@
 }
 @media(orientation:portrait) and (max-width:365px),(orientation:portrait) and (max-height:650px){
  .game-front{top:max(61px,calc(env(safe-area-inset-top) + 48px));gap:6px;left:max(7px,env(safe-area-inset-left));right:max(7px,env(safe-area-inset-right))}
+ .game-title{top:-3px}
  .game-title .title-mark{display:none}
- .menu .game-title h1{font-size:34px}
+ .menu .game-title h1{font-size:34px;margin-top:3px}
  .game-title .intro{display:none}
  .game-dock{padding:9px;gap:8px}
  .game-dock legend,.profile-field label{font-size:9px;margin-bottom:4px}
@@ -182,7 +183,7 @@
  .game-front{top:max(54px,calc(env(safe-area-inset-top) + 48px));bottom:max(8px,calc(env(safe-area-inset-bottom) + 4px));left:max(10px,calc(env(safe-area-inset-left) + 5px));width:min(440px,65vw);gap:0;justify-content:flex-end}
  #app:has(#menu:not([hidden])) .topbar .pill{display:none}
  #app:has(.game-front:not([hidden])) .topbar .home span{display:none}
- .game-front .game-title{position:fixed;top:max(13px,calc(env(safe-area-inset-top) + 7px));left:50%;transform:translateX(-50%);width:max-content;text-align:center;z-index:3}
+ .game-front .game-title{position:fixed;top:max(9px,calc(env(safe-area-inset-top) + 3px));left:50%;transform:translateX(-50%);width:max-content;text-align:center;z-index:3}
  .game-front .game-dock{width:100%;margin-top:auto}
  .game-title .title-mark{display:none}
  .menu .game-title h1{font-size:clamp(30px,5.8vw,48px);line-height:1;margin:0;white-space:nowrap;letter-spacing:-.055em}

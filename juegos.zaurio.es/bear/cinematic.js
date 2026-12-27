@@ -122,14 +122,14 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
      }
      // The scene already contains its biome fog: do not wash out the terrain.
      // Only illuminated air contributes to the visible golden shafts.
-     float haze=0.; // Existing scene fog already handles aerial perspective; never double it in post.
+     // Existing scene fog already handles aerial perspective; never double it in post.
      // The broad atmosphere is subdued; light shafts that physically skirt
      // tree shadows retain their full strength and warm contrast.
      float farFade=1.-.83*smoothstep(18.,38.,distanceToSurface);
      // No general golden mist. Retain the sunlit gaps adjacent to actual canopy
      // shadow, at low density, and never paint them over the sky.
      float rayAmount=clamp((scattering*.035+min(scattering*.92,edgeScatter*2.7))*phase*farFade*(depth>.99999?0.:1.),0.,.14);
-     float ao=0.;
+     float ao=0.;float contact=0.;
      // Screen-space ambient occlusion: reconstruct the receiver normal from
      // the actual depth buffer, then integrate near-field hemisphere blockers.
      // This grounds paws, fallen logs, rocks and roots without a painted vignette.
@@ -144,19 +144,41 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
        vec3 normalRaw=cross(length(dl)<length(dr)?dl:dr,length(db)<length(dt)?db:dt);
        if(length(normalRaw)>.000001){
         vec3 N=normalize(normalRaw);if(dot(N,cameraWorld-endPoint)<0.)N=-N;
-        float radius=.84;vec2 radUV=clamp(projectionScale*radius/max(z,2.),pixel*2.,vec2(.042));float occ=0.;
+        // Boost contact at the actual low trail/rock receivers, not the bear's
+        // concave dorsal coat or upper canopies (retain their original AO).
+        float ground=smoothstep(.35,.82,N.y)*(1.-smoothstep(.62,1.35,endPoint.y));
+        float radius=.84;vec2 radUV=clamp(projectionScale*radius/max(z,2.),pixel*2.,vec2(.042));float occ=0.;float raisedBlocker=0.;float sunContact=0.;
         for(int j=0;j<${aoSamples};j++){
          float a=6.2831853*(float(j)+grain*.45)/${aoSamples.toFixed(1)};
          float ring=mix(.40,1.,mod(float(j),2.));vec2 uv=clamp(vUv+vec2(cos(a),sin(a))*radUV*ring,.001,.999);
          float sampleDepth=texture2D(tDepth,uv).x;if(sampleDepth<.99999){vec3 delta=worldAt(uv,sampleDepth)-endPoint;float dist=length(delta);
-          if(dist>.035&&dist<radius*1.40){float above=dot(N,delta);occ+=max(0.,above-.025)/max(.1,dist)*(1.-smoothstep(radius*.35,radius*1.4,dist));}
+          if(dist>.035&&dist<radius*1.40){float above=dot(N,delta);
+           // Raised geometry (rock, root, trunk) earns extra occlusion; shallow
+           // path relief and texture variation do not darken the entire road.
+           float nearWeight=1.;
+           if(ground>.02&&above>.08){
+            float raised=smoothstep(.08,.27,above)*(1.-smoothstep(radius*.65,radius*1.4,dist));
+            raisedBlocker=max(raisedBlocker,raised);
+            nearWeight+=.65*ground*raised*(1.-smoothstep(.20,.70,dist));
+            // Directional contact estimate from this *same* real depth sample.
+            // No extra screen-space ray loop/texture lookup on phones.
+            float towardsSun=dot(delta,lightDir)/max(.1,dist);
+            sunContact=max(sunContact,raised*smoothstep(.40,.86,towardsSun)*(1.-smoothstep(.22,1.,dist)));
+           }
+           occ+=max(0.,above-.025)/max(.1,dist)*(1.-smoothstep(radius*.35,radius*1.4,dist))*nearWeight;}
          }
         }
-        ao=clamp(occ/${aoSamples.toFixed(1)}*2.7,0.,.39)*max(0.,1.-z/30.);
+        // Horizontal ground receives deeper, tightly localized contact occlusion;
+        // bear fur and vertical foliage retain a gentler ambient response.
+        ao=clamp(occ/${aoSamples.toFixed(1)}*mix(2.7,3.8,ground*raisedBlocker),0.,mix(.39,.48,ground*raisedBlocker))*max(0.,1.-z/30.);
+        // The real sun shadow map remains the primary cast shadow. This
+        // near-field directional contribution adds only contact detail lost
+        // to its finite texel size, using no depth samples beyond the SSAO.
+        if(shadowEnabled>.5)contact=.28*sunContact*ground*smoothstep(.03,.32,dot(N,lightDir))*(1.-smoothstep(10.,19.,z));
        }
       }
      }
-     gl_FragColor=vec4(clamp(ao,0.,1.),clamp(rayAmount,0.,1.),clamp(haze,0.,1.),1.);
+     gl_FragColor=vec4(clamp(ao,0.,1.),clamp(rayAmount,0.,1.),clamp(contact,0.,1.),1.);
     }`});
   // Smooth the volumetric channel at its own reduced resolution, preserving
   // near-field AO and silhouettes. Depth-aware taps prevent the bear/tree
@@ -195,14 +217,14 @@ export function createCinematicRenderer(renderer,scene,camera,sun,mobile){
       sum+=texture2D(tEffects,uv).rgb*w;weights+=w;
     }
     void main(){
-      vec3 color=texture2D(tColor,vUv).rgb;float z=viewDepth(vUv);
+      vec3 color=texture2D(tColor,vUv).rgb;float rawDepth=texture2D(tDepth,vUv).x;float z=-perspectiveDepthToViewZ(rawDepth,cameraNear,cameraFar);
       vec2 coord=vUv*effectsSize-.5,cell=floor(coord),f=fract(coord);vec3 sum=vec3(0.);float weights=0.;
       addSample(cell,(1.-f.x)*(1.-f.y),z,sum,weights);
       addSample(cell+vec2(1.,0.),f.x*(1.-f.y),z,sum,weights);
       addSample(cell+vec2(0.,1.),(1.-f.x)*f.y,z,sum,weights);
       addSample(cell+vec2(1.,1.),f.x*f.y,z,sum,weights);
-      vec3 e=weights>.00005?sum/weights:texture2D(tEffects,vUv).rgb;
-      color=(color+mistColor*e.g)*(1.-e.r);
+      vec3 e=rawDepth>.99999?vec3(0.):weights>.00005?sum/weights:texture2D(tEffects,vUv).rgb;
+      color=(color*(1.-e.b)+mistColor*e.g)*(1.-e.r);
       // A restrained scene-linear grade before the filmic shoulder: neutral
       // whites, subtly cooler shadow colour, deep but readable blacks and
       // natural saturation. The key light itself still supplies warm sunset.

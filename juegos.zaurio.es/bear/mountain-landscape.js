@@ -39,10 +39,11 @@ function massif(theta,peaks){
  }
  return h+.20*secondary;
 }
-function ridgeGeometry(seed,layer,mobile,desert=false){
+function ridgeGeometry(seed,layer,mobile,mode='forest'){
+ const desert=mode==='desert',alpine=mode==='river',woodland=mode==='forest';
  const sides=mobile?280:400,rows=mobile?13:17,count=(sides+1)*(rows+1);
  const pos=new Float32Array(count*3),indices=[];
- const peaks=peaksFor(seed,layer.peaks,layer.width);
+ const peaks=peaksFor(seed,woodland?Math.max(7,Math.round(layer.peaks*.73)):layer.peaks,woodland?layer.width*1.6:alpine?layer.width*.82:layer.width);
  for(let j=0;j<=sides;j++){
   const theta=(j===sides?0:j/sides)*TAU;
   const broad=massif(theta,peaks);
@@ -51,19 +52,24 @@ function ridgeGeometry(seed,layer,mobile,desert=false){
   // Sedimentary desert mesas form wider, flatter crowns and shoulders;
   // the existing other-biome ridge profile remains untouched.
   const desertTop=smooth(clamp((broad-.25)*2.65,0,1));
-  const summit=desert?layer.base*.64+layer.height*(.12+.48*desertTop+.09*noise(theta,35,seed^423)+.035*serrations):layer.base+layer.height*clamp(relief,0.08,1.08);
+  // The wood lies in low rolling hills, the alpine river in a steep high
+  // glacial valley. Same streamed world, unmistakably different skyline.
+  const alpineRidge=clamp(.17+.71*broad+.29*(noise(theta,27,seed^123)-.5)+.19*(serrations-.5)+.14*(noise(theta,64,seed^971)-.5),.09,1.12);
+  const woodRelief=clamp(.27+.60*broad+.08*(noise(theta,18,seed^123)-.5),.18,.92);
+  const summit=desert?layer.base*.64+layer.height*(.12+.48*desertTop+.09*noise(theta,35,seed^423)+.035*serrations):alpine?(layer.base*.64+layer.height*(layer.height<16?1.12:1.55)*alpineRidge):woodland?(layer.base*.36+layer.height*.49*woodRelief):layer.base+layer.height*clamp(relief,0.08,1.08);
   const crest=.54+.23*(noise(theta,8,seed^831)-.5)+.15*(noise(theta,21,seed^29)-.5)+.08*(noise(theta,45,seed^49)-.5);
   for(let i=0;i<=rows;i++){
    const u=i/rows,r=lerp(layer.inner,layer.outer,u);
    const v=u<=crest?u/crest:(1-u)/(1-crest);
    // Smooth, uneven shoulders and sharper ridge crests. Gullies curve along
    // the slope rather than independent vertex jitter or triangular spikes.
-   const profile=desert?(layer.height<16?Math.pow(Math.sin(clamp(v,0,1)*Math.PI/2),1.4):Math.pow(smooth(clamp(v*1.25,0,1)),.64)):Math.pow(Math.sin(clamp(v,0,1)*Math.PI/2),1.25);
+   const profile=desert?(layer.height<16?Math.pow(Math.sin(clamp(v,0,1)*Math.PI/2),1.4):Math.pow(smooth(clamp(v*1.25,0,1)),.64)):alpine?Math.pow(clamp(v,0,1),.76):Math.pow(Math.sin(clamp(v,0,1)*Math.PI/2),woodland?1.08:1.25);
    const warp=theta+.055*Math.sin(u*4.2+theta*5);
    const drainage=Math.pow(1-Math.abs(2*noise(warp,34,seed^493)-1),2);
    const channels=drainage*(.20+.80*Math.sin(Math.PI*u))*profile*(.15+.35*(1-profile));
    const ledges=(noise(warp+.12*u,18,seed^7211)-.5)*Math.sin(Math.PI*u)*profile;
-   const y=-2.6+(summit+2.6)*Math.max(0,profile-channels*(desert?1.13:.76))+layer.height*(desert?.24:.18)*ledges;
+   const erosion=alpine?Math.pow(1-Math.abs(2*noise(warp+.02*Math.sin(u*8.),52,seed^793)-1),3)*Math.sin(Math.PI*u)*profile:0;
+   const y=-2.6+(summit+2.6)*Math.max(0,profile-channels*(desert?1.13:alpine?1.42:woodland?.30:.76)-erosion*.15)+layer.height*(desert?.24:alpine?.29:woodland?.07:.18)*ledges;
    const k=(i*(sides+1)+j)*3;
    pos[k]=Math.sin(theta)*r;pos[k+1]=y;pos[k+2]=Math.cos(theta)*r;
   }
@@ -86,8 +92,8 @@ function ridgeGeometry(seed,layer,mobile,desert=false){
 }
 
 const PALETTES={
- forest:{foliage:0x647552,stone:0x69625b,snow:0xe4e9e9,snowline:28},
- river:{foliage:0x596f60,stone:0x6a645e,snow:0xe4e9ea,snowline:22},
+ forest:{foliage:0x4c6446,stone:0x697568,snow:0xe4e9e9,snowline:1000},
+ river:{foliage:0x728368,stone:0x707c85,snow:0xe9eff0,snowline:25},
  snow:{foliage:0x869392,stone:0x7b7976,snow:0xe5ebed,snowline:4},
  desert:{foliage:0xbba180,stone:0x936850,snow:0xd9a374,snowline:1000}
 };
@@ -109,7 +115,7 @@ const VERTEX=`
 const FRAGMENT=`
  varying vec3 vTerrain,vNormal;varying float vDistance;
  uniform vec3 foliage,stone,snow,atmosphere,keyDirection;
- uniform float snowline,layerHaze,layerHeight,desert;
+ uniform float snowline,layerHaze,layerHeight,desert,alpine,woodland;
  float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float n2(vec2 p){
   vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -132,8 +138,8 @@ const FRAGMENT=`
    float vein=n2(vec2(world.x*.42+world.y*.33,vTerrain.y*.115+coarse*.85));
    float cracks=1.-abs(2.*vein-1.);
    float elevationRock=smoothstep(layerHeight*.20,layerHeight*.72,vTerrain.y);
-   float highRock=smoothstep(14.,25.,layerHeight)*.70;
-   float exposed=clamp(max(elevationRock,highRock)+.60*(1.-up)+.24*(coarse-.5),0.,1.);
+   float highRock=smoothstep(14.,25.,layerHeight)*.70*(1.-woodland*.88);
+   float exposed=clamp((max(elevationRock,highRock)+.60*(1.-up)+.24*(coarse-.5))*(1.-woodland*.65)+alpine*.20,0.,1.);
    vec3 rock=mix(foliage,stone,exposed);
    float strata=.5+.5*sin(vTerrain.y*.68+world.x*.055+world.y*.04+coarse*4.2);
    float azimuth=atan(world.x,world.y);float radius=length(world);
@@ -165,6 +171,22 @@ const FRAGMENT=`
     n=normalize(n+vec3((faceGrain-.5)*.24,(fineBed-.5)*.13,(vein-.5)*.20)*(1.-up));
     haze=clamp(haze+.035,0.,.86);
    }
+   if(alpine>.5){
+    // Glacial erosion exposes gray-blue slate, ledges and gullies, with
+    // snow retained in high shaded pockets instead of painted white tops.
+    float aspect=n2(vec2(world.x*.19+world.y*.31,vTerrain.y*.26));
+    float ledge=n2(vec2(world.x*.13+world.y*.039,vTerrain.y*.90+coarse*.7));
+    float fissure=smoothstep(.72,.93,ledge)*smoothstep(.2,.8,1.-up);
+    float strataA=.54+.46*sin(vTerrain.y*.83+world.x*.09+world.y*.04+aspect*3.1);
+    float fineRock=n2(world*.93+vec2(vTerrain.y*.79,-vTerrain.y*.64));
+    vec3 slate=mix(vec3(.095,.135,.175),vec3(.53,.49,.43),.21+.42*aspect+.27*strataA+.10*fineRock);
+    albedo=mix(albedo,slate,exposed*(1.-ice)*.76);
+    // Texture contrast is local to the close ranges; distant ranges still
+    // lose detail naturally through aerial perspective.
+    float localDetail=(1.-clamp(layerHaze+eye*.30,0.,.75));
+    albedo*=1.-localDetail*(.45*fissure+.23*darkCrevice)+localDetail*(fineRock-.5)*.25;
+    n=normalize(n+vec3((aspect-.5)*.49,(ledge-.5)*.28,(vein-.5)*.43)*(1.-up)*localDetail);
+   }
    float sun=max(0.,dot(n,normalize(keyDirection)));
    float bounce=max(0.,dot(n,normalize(vec3(.34,.54,-.58))));
    vec3 lit=albedo*(.43+.58*sun+.20*bounce);
@@ -183,12 +205,19 @@ function material(layer){
    foliage:{value:new THREE.Color(PALETTES.forest.foliage)},stone:{value:new THREE.Color(PALETTES.forest.stone)},
    snow:{value:new THREE.Color(PALETTES.forest.snow)},atmosphere:{value:new THREE.Color(0xb5b7ad)},
    keyDirection:{value:new THREE.Vector3(-.25,.45,.86).normalize()},snowline:{value:PALETTES.forest.snowline},
-   layerHaze:{value:layer.haze},layerHeight:{value:layer.height},desert:{value:0}
+   layerHaze:{value:layer.haze},layerHeight:{value:layer.height},desert:{value:0},alpine:{value:0},woodland:{value:1}
   },
   vertexShader:VERTEX,fragmentShader:FRAGMENT,side:THREE.FrontSide
  });
 }
 
+// A far woodland has a canopy line rather than a bare green horizon.
+// This single low-LOD instanced belt belongs only to forest scenery; it
+// cannot intersect the playable streamed trail, and never casts shadows.
+function distantTreeGeometry(){const p=[],ix=[],colors=[],sides=9;for(let tier=0;tier<7;tier++){const base=tier*.118+.07,r=.29*(1-tier*.108),top=base+.25,offset=p.length/3,twist=tier*.53;for(let i=0;i<sides;i++){const a=i/sides*TAU+twist,rr=r*(1+.18*Math.sin(i*3.1+tier*1.7)+.09*Math.cos(i*2.7+tier));p.push(Math.cos(a)*rr,base+.045*Math.sin(i*2.7+tier),Math.sin(a)*rr);const shade=.70+.16*Math.sin(i*2.1+tier*.9)+.025*tier;colors.push(shade,shade,shade);}p.push(.016*Math.sin(tier*2.6),top,.019*Math.cos(tier*2.1));colors.push(.96,.96,.96);for(let i=0;i<sides;i++)ix.push(offset+i,offset+sides,offset+(i+1)%sides);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(ix);g.computeVertexNormals();return g;}
+function woodlandMaterial(){const m=new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,fog:true});m.onBeforeCompile=shader=>{shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+ float backdrop=mix(.99973,.99997,clamp(-mvPosition.z/195.,0.,1.));gl_Position.z=backdrop*gl_Position.w;`);};m.customProgramCacheKey=()=> 'bear-distant-woods-depth-v1';return m;}
+function sampleRingHeight(geometry,layer,r,theta,mobile){const sides=mobile?280:400,rows=mobile?13:17,j=((theta/TAU%1)+1)%1*sides,i=clamp((r-layer.inner)/(layer.outer-layer.inner),0,1)*rows,ij=Math.min(sides-1,Math.floor(j)),ii=Math.min(rows-1,Math.floor(i)),a=geometry.attributes.position;const y0=lerp(a.getY(ii*(sides+1)+ij),a.getY(ii*(sides+1)+ij+1),j-ij),y1=lerp(a.getY((ii+1)*(sides+1)+ij),a.getY((ii+1)*(sides+1)+ij+1),j-ij);return lerp(y0,y1,i-ii);}
 export function createMountainLandscape(scene,{mobile=false}={}){
  const group=new THREE.Group();group.name='Bear distant mountain country';scene.add(group);
  const ground=new THREE.Mesh(new THREE.CircleGeometry(183,mobile?64:100).rotateX(-Math.PI/2),material({haze:.4,height:-1}));
@@ -198,10 +227,15 @@ export function createMountainLandscape(scene,{mobile=false}={}){
   mesh.name=layer.name;mesh.frustumCulled=false;group.add(mesh);return {mesh,layer};
  });
  const meshes=[ground,...ranges.map(v=>v.mesh)];
+ const woods=new THREE.InstancedMesh(distantTreeGeometry(),woodlandMaterial(),mobile?370:540);woods.name='Distant woodland canopy';woods.frustumCulled=false;woods.castShadow=false;woods.receiveShadow=false;group.add(woods);
+ function plantWoods(seed){const {mesh,layer}=ranges[0],mat=new THREE.Matrix4(),q=new THREE.Quaternion(),pos=new THREE.Vector3(),scale=new THREE.Vector3(),yAxis=new THREE.Vector3(0,1,0),color=new THREE.Color();const count=woods.instanceMatrix.count;
+  for(let i=0;i<count;i++){const angle=i/count*TAU+(hash(seed,i*6+31)-.5)*.035,r=69+hash(seed,i*6+33)*34,h=1.65+hash(seed,i*6+37)*2.65;pos.set(Math.sin(angle)*r,sampleRingHeight(mesh.geometry,layer,r,angle,mobile)-.06,Math.cos(angle)*r);scale.set(h*(.84+hash(seed,i*6+39)*.20),h,h*(.84+hash(seed,i*6+41)*.20));q.setFromAxisAngle(yAxis,hash(seed,i*6+43)*TAU);mat.compose(pos,q,scale);woods.setMatrixAt(i,mat);color.setHex(0x536e50).lerp(new THREE.Color(0x3e5946),hash(seed,i*6+37)*.82);woods.setColorAt(i,color);}
+  woods.instanceMatrix.needsUpdate=true;woods.instanceColor.needsUpdate=true;woods.count=count;
+ }
  let currentSeed=null,currentBiome=null,disposed=false;
  function update({distance=0,biome='forest',seed=0,visible=true,fogColor,sunDirection}={}){
   if(disposed)return;
-  group.visible=visible;
+  group.visible=visible;woods.visible=biome==='forest';
   // Distant mountains show slow physical parallax instead of visibly
   // regenerating every streamed section. A whole 900m map moves the scaled
   // background by only 13.5 local units. All layers move together.
@@ -209,17 +243,18 @@ export function createMountainLandscape(scene,{mobile=false}={}){
   seed=Number(seed)>>>0;
   biome=PALETTES[biome]?biome:'forest';
   const desert=biome==='desert';
-  if(currentSeed!==seed||(currentBiome==='desert')!==desert){
+  if(currentSeed!==seed||currentBiome!==biome){
    currentSeed=seed;
    for(let i=0;i<ranges.length;i++){
     const {mesh,layer}=ranges[i];mesh.geometry.dispose();
-    mesh.geometry=ridgeGeometry((seed^Math.imul(i+1,0x6a09e667))>>>0,layer,mobile,desert);
+    mesh.geometry=ridgeGeometry((seed^Math.imul(i+1,0x6a09e667))>>>0,layer,mobile,biome);
    }
+   if(biome==='forest')plantWoods(seed);
   }
   if(currentBiome!==biome){
    currentBiome=biome;const p=PALETTES[biome];
    for(const mesh of meshes){const u=mesh.material.uniforms;
-    u.foliage.value.setHex(p.foliage);u.stone.value.setHex(p.stone);u.snow.value.setHex(p.snow);u.snowline.value=p.snowline;u.desert.value=Number(desert);
+    u.foliage.value.setHex(p.foliage);u.stone.value.setHex(p.stone);u.snow.value.setHex(p.snow);u.snowline.value=p.snowline;u.desert.value=Number(desert);u.alpine.value=Number(biome==='river');u.woodland.value=Number(biome==='forest');
    }
   }
   for(const mesh of meshes){
@@ -230,7 +265,7 @@ export function createMountainLandscape(scene,{mobile=false}={}){
  }
  function dispose(){
   if(disposed)return;disposed=true;scene.remove(group);
-  for(const mesh of meshes){mesh.geometry.dispose();mesh.material.dispose();}
+  for(const mesh of meshes){mesh.geometry.dispose();mesh.material.dispose();}woods.geometry.dispose();woods.material.dispose();woods.dispose();
  }
  update();
  return {group,update,dispose};
